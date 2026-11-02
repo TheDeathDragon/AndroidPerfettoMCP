@@ -9,6 +9,11 @@
   `vsync_ms` / `refresh_hz` and `visible_jank_per_s`; `segment_by_log_tag` / `end_marker` / `merge_repeats` for one row
   per log-marked operation; `group_by=layer`; `worst_visible_causes` lists each frame token once with its layers and
   the token's UI-thread (`ui_ms`) and RenderThread (`rt_ms`) time.
+- `compare_traces`: several runs per side (`traces_a` / `traces_b`: medians, per-run values, `separated`),
+  `align=marker` (`marker_tag`, `end_marker`: window = the log-marked span, `segments` per operation), frame metrics
+  `frames.visible_jank(_per_s)`, `frames.stalls`, `frames.stall_ms`, `frames.max_gap_ms`, `frames.vsync_ms` and a warning
+  when the refresh rates differ.
+- `execute_sql trace_ids=[...]`: the same query on several loaded traces, one result per trace.
 
 ## [0.8.1] - 2026-10-27
 

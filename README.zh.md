@@ -81,7 +81,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 |---|---|
 | `load_trace` | 加载 trace（可合并 logcat 文件），返回 `trace_id` 与概览（健康问题、提示） |
 | `list_traces` / `unload_trace` | 已加载的 trace；释放一个 |
-| `execute_sql` | PerfettoSQL，限制行数 / 时间；`summarize` 只返回列统计 |
+| `execute_sql` | PerfettoSQL，限制行数 / 时间；`summarize` 只返回列统计；`trace_ids` 同一查询跑多个 trace |
 | `list_tables` / `list_table_structure` / `list_stdlib_modules` | 表结构与 stdlib 模块查询 |
 | `list_processes` / `list_threads_in_process` | 按 CPU 时间排序的进程 / 线程 |
 | `android_startups` | 应用启动（冷 / 温 / 热，TTID / TTFD）；单次启动的拆解、主线程、慢启动规则、关键路径 |
@@ -103,7 +103,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 | `memory_summary` / `process_memory` | 系统内存压力（MemAvailable、swap、LMK、直接回收）/ 单进程内存随时间变化 |
 | `io_summary` | D 状态阻塞及内核函数、块设备延迟、页缓存读入 |
 | `java_heap` | 堆转储：保留大小、UI 对象、位图、与基线的增长、到 GC 根的引用路径 |
-| `compare_traces` | base / fix 对比：启动、CPU、主线程、binder、GC、内存、切片、关键路径 |
+| `compare_traces` | base / fix 对比：启动、CPU、主线程、binder、GC、内存、帧、切片、关键路径；每边多轮（中位数），按启动或日志标记对齐 |
 | `analyze_bootchart` | init bootchart（目录或 .tgz，无需 trace）：开机阶段及拖慢者 |
 | `boot_timeline` | 开机 trace：boot_progress 里程碑、system_server 阶段、慢服务与慢 init 命令 |
 | `record_trace` | 在 adb 设备上录制（内置 `scenario` / `heap` / `boot` / `idle` 配置或自定义），拉回并加载 |

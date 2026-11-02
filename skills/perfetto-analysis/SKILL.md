@@ -111,10 +111,14 @@ slowest requests, page-cache reads per process. Kernel threads are excluded by d
 operations) and read the per-`anchor_kind` summary. Write markers from the test script with `log -t <tag> '<op>'`.
 
 ### Base vs fix (A/B)
-1. Load both traces. `compare_traces trace_a=... trace_b=... process_name=<app> align=startup` for launch A/B
-   (adds critical-path deltas), `align=trace` for whole scenarios, no `process_name` for system-wide CPU.
-2. The `improved` / `regressed` labels are per-pair thresholds, not statistics: trust a change only if it repeats
-   over several runs per side; report per-run numbers.
+1. Load all runs (`load_trace` takes several paths). `compare_traces trace_a=... trace_b=... process_name=<app>
+   align=startup` for launch A/B (adds critical-path deltas), `align=marker marker_tag=<tag>` for scripted scenarios
+   (window = the marked span, plus `segments` per operation), `align=trace` for whole traces, no `process_name` for
+   system-wide CPU. Several runs per side: `traces_a=[...] traces_b=[...]` (medians, `a_runs` / `b_runs`,
+   `separated`). Anything else per run: `execute_sql trace_ids=[...]`.
+2. The `improved` / `regressed` labels are thresholds on the medians, not statistics: trust a change only if it
+   repeats over the runs (`separated` = the ranges do not overlap); report per-run numbers. On a refresh-rate
+   `warning` compare `frames.visible_jank_per_s` / `frames.stall_ms`, not counts.
 3. Check that both sides ran under the same conditions before crediting the change: page-cache state (same APK
    madvise / dex reads taking very different time), background load (`cpu_top_threads group_by=process` on both
    windows), memory pressure (kswapd), frequency. A device-wide change (e.g. background dexopt) also changes the

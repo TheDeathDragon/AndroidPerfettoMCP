@@ -84,7 +84,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 |---|---|
 | `load_trace` | load a trace (optionally merged with a logcat file); returns `trace_id` and an overview with health issues and hints |
 | `list_traces` / `unload_trace` | loaded traces; free one |
-| `execute_sql` | PerfettoSQL with row / time limits; column statistics instead of rows with `summarize` |
+| `execute_sql` | PerfettoSQL with row / time limits; column statistics instead of rows with `summarize`; one query on several traces with `trace_ids` |
 | `list_tables` / `list_table_structure` / `list_stdlib_modules` | schema and stdlib module lookup |
 | `list_processes` / `list_threads_in_process` | processes and threads by CPU time |
 | `android_startups` | app launches (cold / warm / hot, TTID / TTFD); per launch: breakdown, main thread, slow-launch rules, critical path |
@@ -106,7 +106,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 | `memory_summary` / `process_memory` | memory pressure (MemAvailable, swap, LMK, direct reclaim) / one process over time |
 | `io_summary` | D-state blocking and its kernel functions, block device latency, page-cache reads |
 | `java_heap` | heap dump: retained classes, UI objects, bitmaps, growth vs a baseline, path to GC root |
-| `compare_traces` | base vs fix diff of startup, CPU, main thread, binder, GC, memory, slices, critical path |
+| `compare_traces` | base vs fix diff of startup, CPU, main thread, binder, GC, memory, frames, slices, critical path; several runs per side (medians), alignment on startups or log markers |
 | `analyze_bootchart` | init bootchart (dir or .tgz, no trace needed): boot phases and who slowed them |
 | `boot_timeline` | boot trace: boot_progress milestones, system_server phases, slow services and init commands |
 | `record_trace` | record on an adb device (built-in `scenario` / `heap` / `boot` / `idle` configs or your own), pull and load |

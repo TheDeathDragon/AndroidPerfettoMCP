@@ -26,11 +26,13 @@ internal sealed partial class ExecuteSqlTool : TraceToolBase
         `max_string_len`; when rows are cut, `column_stats` summarizes up to {Settings.HardMaxRows} rows. For exploring a
         large result use `summarize=true` (stats + a few sample rows, optionally the largest by `sort_by`). A query running past `timeout_s` is aborted and the trace processor restarted (the trace
         reloads automatically next call) — narrow by time window / upid / utid instead of retrying as-is.
+        `trace_ids` runs the same SQL on several loaded traces in turn (multi-run A/B) and returns one result per trace.
         Docs: https://perfetto.dev/docs/analysis/stdlib-docs , https://perfetto.dev/docs/analysis/perfetto-sql-syntax
         """,
         new SchemaBuilder()
             .Str("sql", "PerfettoSQL to run (INCLUDE statements + one SELECT).", isRequired: true)
             .TraceId()
+            .StrArray("trace_ids", "Run on each of these loaded traces instead of `trace_id`; results come back per trace.")
             .Int("max_rows", $"Rows to return (default 200, max {Settings.HardMaxRows}). row_count always reports the full count.")
             .Int("timeout_s", "Per-query timeout in seconds (default from PERFETTO_QUERY_TIMEOUT_S, 120).")
             .Int("max_string_len", "Truncate string cells longer than this (default 300, 0 = no limit).")
@@ -52,7 +54,33 @@ internal sealed partial class ExecuteSqlTool : TraceToolBase
         bool summarize = Args.OptionalBool(args, "summarize", false);
         int sampleRows = Args.OptionalInt(args, "sample_rows", 10, 1, 500);
         string? sortBy = Args.OptionalString(args, "sort_by");
+        if (Args.OptionalStringList(args, "trace_ids") is { Count: > 0 } ids)
+        {
+            List<TraceSession> sessions = ids.Select(Traces.Resolve).ToList();
+            JsonArray results = new();
+            foreach (TraceSession each in sessions)
+            {
+                JsonObject r;
+                try
+                {
+                    r = await QueryOneAsync(each, sql, maxRows, timeoutS, maxStr, summarize, sampleRows, sortBy, ctx).ConfigureAwait(false);
+                }
+                catch (SqlQueryException ex)
+                {
+                    r = new JsonObject { ["trace_id"] = each.Id, ["error"] = ex.Message };
+                }
+                r["file"] = each.FileName;
+                results.Add(r);
+            }
+            return ToolCallResult.Json(new JsonObject { ["results"] = results });
+        }
         TraceSession s = Traces.Resolve(Args.TraceId(args));
+        return ToolCallResult.Json(await QueryOneAsync(s, sql, maxRows, timeoutS, maxStr, summarize, sampleRows, sortBy, ctx).ConfigureAwait(false));
+    }
+
+    private async Task<JsonObject> QueryOneAsync(TraceSession s, string sql, int maxRows, int timeoutS, int maxStr, bool summarize,
+        int sampleRows, string? sortBy, RequestContext ctx)
+    {
         QueryTable t;
         try
         {
@@ -93,7 +121,7 @@ internal sealed partial class ExecuteSqlTool : TraceToolBase
             o["query_ms"] = Math.Round(ms, 1);
         }
         o["trace_id"] = s.Id;
-        return ToolCallResult.Json(o);
+        return o;
     }
 
     // On a missing column, list the table's real columns and the closest names (saves a round trip).
