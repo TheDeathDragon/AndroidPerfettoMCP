@@ -40,7 +40,7 @@ dur = -1，会"覆盖"之后的任何窗口。统计前排除 Z/X/x 或只取窗
 
   `cpu_frequency` 只输出时间加权结果。
 - `cpu` 表的 `cluster_id` / `capacity` 只有采了 `linux.system_info` 才有（内置配置已带）；否则全为 0 / 空。按各 CPU 观测到的
-  最高频率推断大小核簇不可靠：T610 大小核最高频率都是 1820 MHz（capacity 544 / 1024），T765 的 6、7 号核各自一个 policy。
+  最高频率推断大小核簇不可靠：有的 SoC 大小核最高频率相同（实测两簇都是 1820 MHz，capacity 544 / 1024），有的大核各自一个 policy。
   `cpu_top_threads split_by=cluster` 优先用 capacity，`clusters_from` 注明来源。
 - `sched.priority` 为内核优先级：100–139 为 CFS（nice = prio − 120），< 100 为实时。
 - Linux load average 计入 D 状态：常驻 `TASK_UNINTERRUPTIBLE` 的内核线程会让空闲设备 loadavg 很高；判断是否空闲看 CPU idle / Running 时间。
