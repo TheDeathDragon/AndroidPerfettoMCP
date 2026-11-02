@@ -91,7 +91,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 | `android_jank_frames` | FrameTimeline jank per process / layer / log-marked operation, present cadence (stalls), vsync, causes of the worst frames |
 | `frame_intervals` | frame cadence and freezes of any render thread (incl. GL / SurfaceView apps) |
 | `thread_state_breakdown` | Running / Runnable / Sleeping / D-state of a thread or process in a window |
-| `cpu_top_threads` | CPU per thread / process / thread name in a window; thread churn |
+| `cpu_top_threads` | CPU per thread / process / thread name in a window, optionally per core cluster; thread churn |
 | `cpu_frequency` | time-weighted CPU frequency per cluster (throttling check) |
 | `cpu_profile` | perf callstack hotspots; unsymbolized frames as `lib.so+0x<rel_pc>` |
 | `slice_hotspots` | heaviest slices by total or max duration |
@@ -102,7 +102,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 | `event_latency` | trigger (logcat line or slice) to response latency per operation |
 | `android_anrs` | ANRs and what the main thread was stuck in before each |
 | `android_gc` | ART GC count and cost per process |
-| `android_logs` | logcat search aligned with the timeline |
+| `android_logs` | logcat search aligned with the timeline; log volume and repeated warnings with `summary` |
 | `memory_summary` / `process_memory` | memory pressure (MemAvailable, swap, LMK, direct reclaim) / one process over time |
 | `io_summary` | D-state blocking and its kernel functions, block device latency, page-cache reads |
 | `java_heap` | heap dump: retained classes, UI objects, bitmaps, growth vs a baseline, path to GC root |

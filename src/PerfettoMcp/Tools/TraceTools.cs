@@ -268,12 +268,19 @@ internal sealed class LoadTraceTool : TraceToolBase
             WITH sl AS (SELECT x.name, x.dur, t.name AS thread FROM slice x JOIN thread_track tt ON x.track_id = tt.id
                         JOIN thread t USING (utid) JOIN process p USING (upid)
                         WHERE p.name GLOB '*surfaceflinger' AND x.name IN ('drawLayers', 'REThreaded::drawLayers')),
-                 f AS (SELECT COUNT(*) AS n FROM slice WHERE name GLOB 'composite [0-9]*'),
+                 -- Android 16 names the slice `composite <vsync id>`, older releases plain `composite`.
+                 c AS (SELECT dur, ROW_NUMBER() OVER (ORDER BY dur) AS rn, COUNT(*) OVER () AS cnt FROM slice
+                       WHERE name = 'composite' OR name GLOB 'composite [0-9]*'),
+                 f AS (SELECT COUNT(*) AS n, AVG(dur) AS avg, MAX(IIF(rn = MAX(CAST(cnt * 0.5 AS INT), 1), dur, NULL)) AS p50,
+                              MAX(IIF(rn = MAX(CAST(cnt * 0.9 AS INT), 1), dur, NULL)) AS p90,
+                              MAX(IIF(rn = MAX(CAST(cnt * 0.99 AS INT), 1), dur, NULL)) AS p99 FROM c),
                  g AS (SELECT COUNT(*) AS n FROM sl WHERE name = 'drawLayers' AND thread = 'surfaceflinger'),
                  r AS (SELECT COUNT(*) AS n FROM sl WHERE name = 'drawLayers' AND thread = 'RegionSampling'),
                  e AS (SELECT SUM(dur) AS d FROM sl WHERE name = 'REThreaded::drawLayers')
             SELECT f.n AS frames, g.n AS gpu_frames, ROUND(100.0 * g.n / MAX(f.n, 1), 1) AS gpu_pct,
-                   ROUND(COALESCE(e.d, 0) / 1e6, 1) AS render_engine_ms, r.n AS region_sampling_renders
+                   ROUND(COALESCE(e.d, 0) / 1e6, 1) AS render_engine_ms, r.n AS region_sampling_renders,
+                   ROUND(f.avg / 1e6, 2) AS composite_avg_ms, ROUND(f.p50 / 1e6, 2) AS composite_p50_ms,
+                   ROUND(f.p90 / 1e6, 2) AS composite_p90_ms, ROUND(f.p99 / 1e6, 2) AS composite_p99_ms
             FROM f, g, r, e
             """, ctx);
         if (sf is { Rows.Count: > 0 } && Convert.ToInt64(sf.Rows[0][0] ?? 0L) > 0)
@@ -408,6 +415,25 @@ internal sealed class LoadTraceTool : TraceToolBase
             }
         }
 
+        // Many JIT compilations in a process that did not start in the trace: it runs without AOT code (verify filter,
+        // dexopt not done yet), which the startup tools cannot show.
+        QueryTable? jit = await TryAsync(state, s, $"""
+            SELECT {ProcessSelector.NameExpr} AS process, COUNT(*) AS jit_compiles, ROUND(SUM(x.dur) / 1e6, 1) AS jit_ms
+            FROM slice x JOIN thread_track tt ON x.track_id = tt.id JOIN thread t USING (utid) JOIN process p USING (upid)
+            WHERE x.name GLOB 'JIT compiling *' GROUP BY 1 ORDER BY jit_ms DESC LIMIT 5
+            """, ctx);
+        if (jit is { Rows.Count: > 0 })
+        {
+            o["jit_activity"] = TableFormat.ToJson(jit, 5);
+            object?[] top = jit.Rows[0];
+            if (Convert.ToInt64(top[1] ?? 0L) >= 50 && Convert.ToDouble(top[2] ?? 0.0) >= 200)
+            {
+                hints.Add($"{top[0]} JIT-compiled {top[1]} methods ({top[2]} ms) (jit_activity): it probably runs without AOT code "
+                    + "(compiler filter verify, or dexopt pending after a flash). Check `adb shell dumpsys package dexopt` / "
+                    + "`pm art dump <package>` before measuring; compare runs only with the same compile state.");
+            }
+        }
+
         // CachedAppOptimizer compactions per app with the app's own GC time (a running background app pages it back in).
         QueryTable? compact = await TryAsync(state, s, """
             WITH c AS (SELECT msg, INSTR(msg, 'Process Name="') + 14 AS pn, INSTR(msg, ' Time=') + 6 AS tp
@@ -446,6 +472,20 @@ internal sealed class LoadTraceTool : TraceToolBase
                 hints.Add($"{noisy.Rows[0][0]} logs {noisy.Rows[0][3]} lines/s at level {noisy.Rows[0][1]} (noisy_log_tags): every line costs "
                     + "the caller, logd and each log reader (logcat, ylog, the trace). Drop or rate-limit the call site; "
                     + "W / E lines are not filtered by log.tag.");
+            }
+        }
+
+        // The same warning / error repeated (ids and numbers folded): a call failing in a loop is easy to miss in logcat.
+        (JsonObject repeated, _) = await LogSummary.RepeatedAsync(
+            async q => await TryAsync(state, s, q, ctx, 20000).ConfigureAwait(false) ?? new QueryTable(), "1", 10, 5, 160).ConfigureAwait(false);
+        if (repeated["rows"] is JsonArray { Count: > 0 } rep)
+        {
+            o["repeated_warnings"] = repeated;
+            if (rep.OfType<JsonArray>().FirstOrDefault(r => r[3]!.GetValue<long>() >= 20 && LogSummary.LooksLikeFailure(
+                    r[0]!.GetValue<string>(), r[7]!.GetValue<string>())) is { } top)
+            {
+                hints.Add($"{top[1]} repeated a failure {top[3]} times (repeated_warnings): \"{top[7]}\". A call failing in a loop "
+                    + "often means a missing config / permission; android_logs summary=true lists all (Google apps apart).");
             }
         }
 
@@ -586,7 +626,7 @@ internal sealed class LoadTraceTool : TraceToolBase
 
     // Overview parts are best-effort; after a timeout/crash stop issuing queries
     // so we don't trigger a reload per remaining section.
-    private async Task<QueryTable?> TryAsync(OverviewState state, TraceSession s, string sql, RequestContext ctx)
+    private async Task<QueryTable?> TryAsync(OverviewState state, TraceSession s, string sql, RequestContext ctx, int maxRows = 100)
     {
         if (state.Aborted is not null)
         {
@@ -595,7 +635,7 @@ internal sealed class LoadTraceTool : TraceToolBase
         System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            QueryTable t = await Traces.QueryAsync(s, sql, ctx, OverviewTimeout, 100).ConfigureAwait(false);
+            QueryTable t = await Traces.QueryAsync(s, sql, ctx, OverviewTimeout, maxRows).ConfigureAwait(false);
             return t.Error is null ? t : null;
         }
         catch (ToolException ex)

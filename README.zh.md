@@ -88,7 +88,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 | `android_jank_frames` | FrameTimeline 掉帧：按进程 / 图层 / 日志标记的操作分段统计，上屏间隔（停顿）、vsync 周期，最差帧归因 |
 | `frame_intervals` | 任意渲染线程的帧节奏与冻结（含 GL / SurfaceView 应用） |
 | `thread_state_breakdown` | 线程 / 进程在窗口内的 Running / Runnable / Sleeping / D 状态 |
-| `cpu_top_threads` | 窗口内按线程 / 进程 / 线程名的 CPU 占用；反复新建的线程 |
+| `cpu_top_threads` | 窗口内按线程 / 进程 / 线程名的 CPU 占用，可按大小核拆分；反复新建的线程 |
 | `cpu_frequency` | 各簇时间加权 CPU 频率（降频排查） |
 | `cpu_profile` | perf 调用栈热点；未符号化帧输出 `lib.so+0x<rel_pc>` |
 | `slice_hotspots` | 按总耗时或单次最长排序的切片热点 |
@@ -99,7 +99,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 | `event_latency` | 操作触发（logcat 行或切片）到响应的耗时 |
 | `android_anrs` | ANR 及每次 ANR 前主线程卡在哪里 |
 | `android_gc` | 各进程 ART GC 次数与开销 |
-| `android_logs` | 与时间线对齐的 logcat 检索 |
+| `android_logs` | 与时间线对齐的 logcat 检索；`summary` 给出日志量与重复告警 |
 | `memory_summary` / `process_memory` | 系统内存压力（MemAvailable、swap、LMK、直接回收）/ 单进程内存随时间变化 |
 | `io_summary` | D 状态阻塞及内核函数、块设备延迟、页缓存读入 |
 | `java_heap` | 堆转储：保留大小、UI 对象、位图、与基线的增长、到 GC 根的引用路径 |

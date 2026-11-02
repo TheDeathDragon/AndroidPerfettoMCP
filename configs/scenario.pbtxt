@@ -66,6 +66,13 @@ data_sources {
     target_buffer: 0
   }
 }
+# CPU capacities / clusters (cpu table): cpufreq peaks cannot tell clusters with the same top frequency apart.
+data_sources {
+  config {
+    name: "linux.system_info"
+    target_buffer: 1
+  }
+}
 data_sources {
   config {
     name: "linux.process_stats"

@@ -84,7 +84,12 @@ Claude Code 对 stdio MCP：进程退出后交互会话只能用户在 `/mcp` �
 <prefix>/current.txt                      ← 当前版本 id
 <prefix>/versions/<id>/perfetto-mcp.exe   ← 工作进程（真正的 MCP server）+ tools/
 <prefix>/state/<守护进程pid>.json          ← 已加载 trace 列表（每个会话一份）
+<prefix>/trace_processor_shell            ← Linux：指向当前版本 tools/ 的软链接，供脚本批量调用
 ```
+
+脚本批量跑 SQL 时优先用 `execute_sql trace_ids=[...]`（同一 SQL 逐个 trace 执行）。确需直接调 `trace_processor_shell`：
+Linux 用 `<prefix>/trace_processor_shell`；Windows 用 `<prefix>\versions\<current.txt 的内容>\tools\trace_processor_shell.exe`；
+`server_stats` 的 `trace_processor_shell` 字段给出当前 worker 实际使用的路径。
 
 | 机制 | 说明 |
 |---|---|

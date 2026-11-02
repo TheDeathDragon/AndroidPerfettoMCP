@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using PerfettoMcp.Mcp;
@@ -70,10 +71,13 @@ internal sealed class CpuTopThreadsTool : TraceToolBase
         whole trace. group_by=thread_name sums same-named threads (worker pools). `thread_churn` lists thread names
         created >= 5 times in the window (needs task_newtask in the trace): creating threads per frame / per request
         is a common hidden cost (creation, cold caches, CPU oversubscription).
+        split_by=cluster adds CPU time per core cluster (little / mid / big, from cpu capacity, else peak frequency):
+        is the main thread, RenderThread or surfaceflinger stuck on little cores?
         """,
         TimeWindow.AddParams(ProcessSelector.AddParams(new SchemaBuilder()))
             .Enum("group_by", "Aggregate per thread (default), per process or per thread name within a process.",
                 "thread", "process", "thread_name")
+            .Enum("split_by", "Add CPU time per core cluster.", "none", "cluster")
             .Int("limit", "Max rows (default 25).")
             .TraceId());
 
@@ -98,15 +102,27 @@ internal sealed class CpuTopThreadsTool : TraceToolBase
             "thread_name" => $"{owner}, t.name",
             _ => $"{owner}, t.tid"
         };
+        CpuClusters? clusters = Args.OptionalString(args, "split_by") == "cluster"
+            ? await CpuClusters.LoadAsync(q => RunAsync(s, q, ctx)).ConfigureAwait(false)
+                ?? throw new ToolException("Cannot tell the core clusters apart: no cpu capacity / cluster_id and every CPU has the same peak frequency. Record with the linux.system_info data source.")
+            : null;
+        string clusterCols = clusters is null ? string.Empty : string.Concat(clusters.Labels.Select((l, i) =>
+            $", ROUND(SUM(IIF(cl.cluster = {i}, {clipped}, 0)) / 1e6, 1) AS {l}_ms")) +
+            $", ROUND(100.0 * SUM(IIF(cl.cluster = 0, {clipped}, 0)) / SUM({clipped}), 1) AS {clusters.Labels[0]}_pct";
         QueryTable t = await RunAsync(s, $"""
-            {w.Prelude}SELECT {keyCols}, COUNT(*) AS sched_slices, ROUND(SUM({clipped}) / 1e6, 2) AS cpu_ms,
-                   ROUND(100.0 * SUM({clipped}) / ({w.End} - {w.Start}), 1) AS pct_of_one_cpu
+            {w.Prelude}{(clusters is null ? string.Empty : $"WITH {clusters.Cte} ")}SELECT {keyCols}, COUNT(*) AS sched_slices, ROUND(SUM({clipped}) / 1e6, 2) AS cpu_ms,
+                   ROUND(100.0 * SUM({clipped}) / ({w.End} - {w.Start}), 1) AS pct_of_one_cpu{clusterCols}
             FROM sched x JOIN thread t USING (utid) LEFT JOIN process p USING (upid)
-            WHERE x.utid != 0 AND {proc} AND {w.Overlaps("x.ts", "x.dur")}
+            {(clusters is null ? string.Empty : "LEFT JOIN cl ON cl.cpu = x.cpu ")}WHERE x.utid != 0 AND {proc} AND {w.Overlaps("x.ts", "x.dur")}
             GROUP BY {groupBy} ORDER BY SUM({clipped}) DESC
             """, ctx).ConfigureAwait(false);
         JsonObject o = TableFormat.ToJson(t, limit);
         o["window"] = w.Description;
+        if (clusters is not null)
+        {
+            o["clusters"] = clusters.Description;
+            o["clusters_from"] = clusters.Source;
+        }
 
         // thread.start_ts is only set for threads whose creation (task_newtask) is in the trace, so it marks new threads.
         QueryTable churn = await RunAsync(s, $"""

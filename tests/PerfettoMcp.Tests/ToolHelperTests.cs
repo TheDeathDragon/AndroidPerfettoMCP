@@ -134,3 +134,19 @@ public class DemangleTests
     public void SimplifiesQualifiedNames(string mangled, string expected) =>
         Assert.Equal(expected, PerfettoMcp.Tools.Demangle.Simplify(mangled));
 }
+
+public class LogPatternTests
+{
+    [Theory]
+    [InlineData("Failed to set task profile for tid:10871", "Failed to set task profile for tid:22")]
+    [InlineData("[44] ItemStore: getItems RPC failed for item com.example.a", "[51] ItemStore: getItems RPC failed for item org.other")]
+    [InlineData("Out of retries on: # gzqt@d8d4db3e [CONTEXT service_id=244 ]", "Out of retries on: # gzqt@e0dce6fb [CONTEXT service_id=7 ]")]
+    [InlineData("Failed to find task profile: No such process", "Failed to find task profile: Success")]
+    [InlineData("binder 0x7f3a2c10 died", "binder 0x1 died")]
+    public void FoldsRunSpecificParts(string a, string b) => Assert.Equal(LogSummary.Pattern(a), LogSummary.Pattern(b));
+
+    [Theory]
+    [InlineData("Image decoding logging dropped!", "Failed to resolve name. status=1")]
+    [InlineData("short", "Element #172 is 66144 bytes.")]
+    public void KeepsDifferentMessagesApart(string a, string b) => Assert.NotEqual(LogSummary.Pattern(a), LogSummary.Pattern(b));
+}

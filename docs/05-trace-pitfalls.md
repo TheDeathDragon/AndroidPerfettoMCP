@@ -39,7 +39,9 @@ dur = -1，会"覆盖"之后的任何窗口。统计前排除 Z/X/x 或只取窗
   | 大核 平时 / 冻结期 | 2382 / 2489 MHz | **2781 / 2787 MHz** |
 
   `cpu_frequency` 只输出时间加权结果。
-- `cpu` 表的 `cluster_id` 在部分 MTK 设备上全为 0，按各 CPU 观测到的最高频率划分大小核簇。
+- `cpu` 表的 `cluster_id` / `capacity` 只有采了 `linux.system_info` 才有（内置配置已带）；否则全为 0 / 空。按各 CPU 观测到的
+  最高频率推断大小核簇不可靠：T610 大小核最高频率都是 1820 MHz（capacity 544 / 1024），T765 的 6、7 号核各自一个 policy。
+  `cpu_top_threads split_by=cluster` 优先用 capacity，`clusters_from` 注明来源。
 - `sched.priority` 为内核优先级：100–139 为 CFS（nice = prio − 120），< 100 为实时。
 - Linux load average 计入 D 状态：常驻 `TASK_UNINTERRUPTIBLE` 的内核线程会让空闲设备 loadavg 很高；判断是否空闲看 CPU idle / Running 时间。
 
@@ -113,6 +115,8 @@ dur = -1，会"覆盖"之后的任何窗口。统计前排除 Z/X/x 或只取窗
 - 不同刷新率对比：90 Hz 同样操作帧数多约 40%，卡顿百分比与每秒次数给出的差距不同，要同时看 `vsync_ms`、
   `visible_jank_per_s` 与 `stall_ms`。
 - 同一帧 token 会对应多个图层（一次 doFrame 画状态栏和通知栏），也会对应多个 `DrawFrames`；按 token 关联 UI / RT 耗时时取最大值。
+- Android 16 上 SF 切片名带 vsync 号（`composite 137496`），按 `name = 'composite'` 精确匹配为 0，要用
+  `name GLOB 'composite [0-9]*'`；overview 的 `sf_composition` 已给出 composite 平均与 p50 / p90 / p99。
 - 一帧"慢"的归因顺序：管线编译（`CreateGraphicsPipeline-CompileAfterCacheMiss`）→ 主线程 D/Runnable → 主线程等 RenderThread →
   主线程自身工作（`android_jank_frames.worst_visible_causes`）。
 - 亮屏时 App 帧 `waitForBufferRelease` 几百 ms 不是 App 的问题：SF 在 `setPowerMode(ON)` 期间不释放缓冲区，看与 `setPowerMode(*)` 的重叠。

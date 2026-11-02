@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using PerfettoMcp.Mcp;
@@ -14,6 +15,9 @@ internal sealed class AndroidLogsTool : TraceToolBase
         Search logcat captured in the trace (android.log data source): filter by level, tag, message substring,
         process and window. Returns matching lines (time-ordered) plus a per-tag count of all matches. Useful for
         ART GC lines, ANR/crash messages, HAL errors aligned with the timeline.
+        summary=true instead returns who logs most (`volume`: tag, process, lines/s, share) and `repeated` W / E / F
+        lines grouped by pattern (numbers / hex / hashes folded): calls failing in a loop that nobody searched for.
+        Google apps (GMS / Play Store) are listed apart in `repeated_google`.
         """,
         TimeWindow.AddParams(ProcessSelector.AddParams(new SchemaBuilder()))
             .Enum("min_level", "Minimum priority (default V = everything).", "V", "D", "I", "W", "E", "F")
@@ -21,6 +25,7 @@ internal sealed class AndroidLogsTool : TraceToolBase
             .Str("contains", "Case-insensitive substring of the message.")
             .Int("limit", "Max lines (default 50).")
             .Int("max_msg_len", "Truncate messages longer than this (default 300).")
+            .Bool("summary", "Return log volume per tag / process and repeated warnings instead of lines (default false).")
             .TraceId());
 
     public override async Task<ToolCallResult> InvokeAsync(JsonObject args, RequestContext ctx)
@@ -52,6 +57,22 @@ internal sealed class AndroidLogsTool : TraceToolBase
             filter += $@" AND l.msg LIKE {SqlText.Literal("%" + SqlText.EscapeLike(needle) + "%")} ESCAPE '\'";
         }
         string from = $"android_logs l LEFT JOIN thread t USING (utid) LEFT JOIN process p USING (upid) WHERE {filter}";
+        if (Args.OptionalBool(args, "summary", false))
+        {
+            JsonObject sum = new() { ["window"] = w.Description };
+            sum["volume"] = await SectionAsync(s, $"""
+                {w.Prelude}WITH span AS (SELECT MAX(MAX(ts) - MIN(ts), 1) / 1e9 AS sec, COUNT(*) AS total FROM android_logs l
+                                         LEFT JOIN thread t USING (utid) LEFT JOIN process p USING (upid) WHERE {filter})
+                SELECT l.tag, p.name AS process, COUNT(*) AS lines, ROUND(COUNT(*) / (SELECT sec FROM span), 1) AS per_s,
+                       ROUND(100.0 * COUNT(*) / (SELECT total FROM span), 1) AS pct
+                FROM {from} GROUP BY l.tag, p.name ORDER BY lines DESC LIMIT 15
+                """, ctx, 15).ConfigureAwait(false);
+            (JsonObject others, JsonObject google) = await LogSummary.RepeatedAsync(
+                q => RunAsync(s, w.Prelude + q, ctx), filter, 3, limit: Math.Min(limit, 30)).ConfigureAwait(false);
+            sum["repeated"] = others;
+            sum["repeated_google"] = google;
+            return ToolCallResult.Json(sum);
+        }
 
         QueryTable lines = await RunAsync(s, $"""
             {w.Prelude}SELECT l.ts, SUBSTR('??VDIWEF', l.prio + 1, 1) AS level, l.tag, p.pid, t.tid, p.name AS process, l.msg

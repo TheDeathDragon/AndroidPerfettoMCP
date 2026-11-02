@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using PerfettoMcp.Mcp;
+using PerfettoMcp.Perfetto;
 
 namespace PerfettoMcp.Tools;
 
@@ -49,8 +51,18 @@ internal sealed class ServerStatsTool : IToolHandler
         {
             slowQueries.Add(new JsonArray(q.TraceId, Math.Round(q.ExecMs), Math.Round(q.WaitMs), q.Sql, q.Utc.ToString("HH:mm:ss")));
         }
+        string tp;
+        try
+        {
+            tp = TpBinary.Resolve();
+        }
+        catch (FileNotFoundException ex)
+        {
+            tp = ex.Message;
+        }
         JsonObject report = new()
         {
+            ["trace_processor_shell"] = tp,
             ["calls_recorded"] = calls.Count,
             ["per_tool"] = new JsonObject
             {

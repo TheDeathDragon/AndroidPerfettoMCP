@@ -75,9 +75,11 @@ them. Call tools on one trace **sequentially**: they share one trace processor, 
 1. `cpu_top_threads group_by=process` over the whole trace or the busy window, then `group_by=thread_name` (thread
    pools) and `thread_churn` (threads created again and again).
 2. Busy thread → `cpu_profile` (needs `linux.perf` in the trace) or, on a live device, `profile_threads`.
-3. `cpu_frequency` per cluster; `slice_hotspots process_name=...` for what the code was doing.
-4. Overview hints: capture / log daemons' own CPU (`cpu_overhead`), `noisy_log_tags`, `vsync_consumers` (animating
-   while nothing is drawn), `missing_services` (1 Hz retry loops).
+3. `cpu_frequency` per cluster; `cpu_top_threads split_by=cluster` for threads stuck on little cores
+   (surfaceflinger, HWC, main / RenderThread); `slice_hotspots process_name=...` for what the code was doing.
+4. Overview hints: capture / log daemons' own CPU (`cpu_overhead`), `noisy_log_tags`, `repeated_warnings` (calls
+   failing in a loop; full list with `android_logs summary=true`), `jit_activity` (a process running without AOT
+   code), `vsync_consumers` (animating while nothing is drawn), `missing_services` (1 Hz retry loops).
 
 ### Standby / idle power
 1. Capture with `record_trace config=idle` (screen off, device untouched) to keep the capture's own overhead low.

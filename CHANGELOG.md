@@ -14,6 +14,13 @@
   `frames.visible_jank(_per_s)`, `frames.stalls`, `frames.stall_ms`, `frames.max_gap_ms`, `frames.vsync_ms` and a warning
   when the refresh rates differ.
 - `execute_sql trace_ids=[...]`: the same query on several loaded traces, one result per trace.
+- Built-in capture configs (`scenario`, `idle`, `boot`) record `linux.system_info`: cpu capacity / cluster ids.
+  `cpu_top_threads split_by=cluster`: CPU time per core cluster (from capacity, else cluster id, else peak frequency).
+- `android_logs summary=true`: log volume per tag / process and repeated W / E / F lines grouped by pattern (numbers,
+  hex, hashes folded; Google apps apart). Overview: `repeated_warnings`, `jit_activity` (JIT compilations per process,
+  hint when a process runs without AOT code) and composite avg / p50 / p90 / p99 in `sf_composition` (also matches the
+  pre-Android-16 `composite` slice name).
+- `server_stats` reports the trace_processor_shell in use; the Linux installer links `<prefix>/trace_processor_shell`.
 
 ## [0.8.1] - 2026-10-27
 

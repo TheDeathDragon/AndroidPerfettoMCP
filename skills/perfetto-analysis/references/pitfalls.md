@@ -14,6 +14,9 @@
 - CPU frequency must be time-weighted; `AVG()` over counter samples strongly underestimates (short dips create
   many samples). `cpu_frequency` is time-weighted.
 - `sched` priority: 100–139 CFS (nice = prio − 120), < 100 real-time.
+- Core clusters need cpu capacity (`linux.system_info`, in the built-in configs). Peak frequency cannot always tell
+  them apart (some SoCs run little and big cores at the same top frequency); check `clusters_from`.
+- Android 16 SurfaceFlinger slices carry the vsync id (`composite 137496`): match with GLOB, not `=`.
 - Load average counts D-state; idle devices with sleeping kernel threads in D show a high loadavg.
 
 ## Frames

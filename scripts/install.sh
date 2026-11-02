@@ -106,6 +106,8 @@ for d in "$PREFIX"/versions/*; do
   [ "$n" = "$ID" ] || [ "$n" = "$PREVIOUS" ] || rm -rf "$d"
 done
 ln -sf "$PREFIX/perfetto-mcp" "$BIN_DIR/perfetto-mcp"
+# Stable path for batch runs outside the server (the version directory changes on every install).
+ln -sfn "$DEST/tools/trace_processor_shell" "$PREFIX/trace_processor_shell"
 
 "$DEST/perfetto-mcp" --version
 "$DEST/tools/trace_processor_shell" --version | head -n 1
