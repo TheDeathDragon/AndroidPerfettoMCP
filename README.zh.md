@@ -129,6 +129,7 @@ CPU 高、待机功耗、内存与泄漏、IO、开机、操作耗时、A/B 对�
 | `PERFETTO_QUERY_TIMEOUT_S` | `--query-timeout` | 120 | 单次查询超时；超时会重启 trace_processor |
 | `PERFETTO_LOAD_TIMEOUT_S` | `--load-timeout` | 900 | 加载超时 |
 | `PERFETTO_MAX_INSTANCES` | `--max-instances` | 4 | 常驻 trace_processor 上限（内存约束） |
+| `PERFETTO_IDLE_UNLOAD_MIN` | | 30 | trace_processor 空闲这么多分钟后退出（下次使用自动重载；0 = 不退出） |
 | `PERFETTO_MAX_RESULT_MB` | | 256 | 单次查询原始结果上限 |
 | `PERFETTO_MCP_PREWARM` | | 开 | 设为 `0` 关闭加载后的 stdlib 重模块后台预热 |
 | `PERFETTO_MCP_ADB` | | `adb` | 设备工具使用的 adb |

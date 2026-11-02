@@ -134,6 +134,7 @@ or `-Skill` / `--skill`); or copy the directory there yourself.
 | `PERFETTO_QUERY_TIMEOUT_S` | `--query-timeout` | 120 | per-query timeout; a timeout restarts trace_processor |
 | `PERFETTO_LOAD_TIMEOUT_S` | `--load-timeout` | 900 | trace load timeout |
 | `PERFETTO_MAX_INSTANCES` | `--max-instances` | 4 | resident trace_processor processes (memory bound) |
+| `PERFETTO_IDLE_UNLOAD_MIN` | | 30 | stop a trace_processor unused this many minutes (reloads on next use; 0 = never) |
 | `PERFETTO_MAX_RESULT_MB` | | 256 | raw result size cap per query |
 | `PERFETTO_MCP_PREWARM` | | on | `0` disables background INCLUDE of heavy stdlib modules after load |
 | `PERFETTO_MCP_ADB` | | `adb` | adb used by the device tools |

@@ -17,12 +17,28 @@ internal sealed class TraceManager : IDisposable
     private readonly Lazy<string> binary = new(TpBinary.Resolve);
     private int nextId = 1;
     private string? activeId;
+    private readonly Timer? idleTimer;
     private int disposed;
 
     public TraceManager(Settings settings)
     {
         Settings = settings;
         RestoreState();
+        if (settings.IdleUnload is { } idle)
+        {
+            TimeSpan period = TimeSpan.FromSeconds(Math.Clamp(idle.TotalSeconds / 4, 1, 60));
+            idleTimer = new Timer(_ => UnloadIdle(idle), null, period, period);
+        }
+    }
+
+    // Each resident trace_processor holds the whole trace in memory; several sessions on one machine add up.
+    private void UnloadIdle(TimeSpan idle)
+    {
+        DateTime cutoff = DateTime.UtcNow - idle;
+        foreach (TraceSession s in All.Where(s => s.IsLive && !s.IsLoading && s.LastUsedUtc < cutoff))
+        {
+            s.TryUnloadIfIdle($"unused for {idle.TotalMinutes:0} min (PERFETTO_IDLE_UNLOAD_MIN)");
+        }
     }
 
     public Settings Settings { get; }
@@ -144,6 +160,7 @@ internal sealed class TraceManager : IDisposable
         {
             return;
         }
+        idleTimer?.Dispose();
         foreach (TraceSession s in All)
         {
             s.Dispose();

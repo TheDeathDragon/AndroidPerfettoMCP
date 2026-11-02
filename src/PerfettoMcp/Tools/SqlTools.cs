@@ -27,6 +27,10 @@ internal sealed partial class ExecuteSqlTool : TraceToolBase
         large result use `summarize=true` (stats + a few sample rows, optionally the largest by `sort_by`). A query running past `timeout_s` is aborted and the trace processor restarted (the trace
         reloads automatically next call) — narrow by time window / upid / utid instead of retrying as-is.
         `trace_ids` runs the same SQL on several loaded traces in turn (multi-run A/B) and returns one result per trace.
+        Common traps: user-visible frame jank is present_type IN ('Late Present', 'Dropped Frame') AND jank_type !=
+        'Buffer Stuffing' (Android 16 marks Buffer Stuffing frames Late Present); android_startups has no TTID column:
+        join android_startup_time_to_display (module android.startup.time_to_display: time_to_initial_display /
+        time_to_full_display) on startup_id; SurfaceFlinger slice names carry vsync ids (`composite 137496`): use GLOB.
         Docs: https://perfetto.dev/docs/analysis/stdlib-docs , https://perfetto.dev/docs/analysis/perfetto-sql-syntax
         """,
         new SchemaBuilder()

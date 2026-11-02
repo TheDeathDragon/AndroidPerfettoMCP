@@ -155,5 +155,6 @@ internal static class Program
         Console.Error.WriteLine("  --max-instances <n>   trace processors kept resident (default 4, env PERFETTO_MAX_INSTANCES)");
         Console.Error.WriteLine("  --supervise           hot-update front process: runs versions/<current.txt>/ as a child");
         Console.Error.WriteLine("  env PERFETTO_TP_PATH  use this trace_processor_shell instead of the bundled one");
+        Console.Error.WriteLine("  env PERFETTO_IDLE_UNLOAD_MIN  stop trace processors unused this long (default 30, 0 = never)");
     }
 }

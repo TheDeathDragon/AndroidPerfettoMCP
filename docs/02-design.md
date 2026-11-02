@@ -68,6 +68,7 @@ rs 版超时的主要原因（读代码分析）：
 | 崩溃检测 | RPC 失败且子进程已退出 → 报"可能 OOM"并附 stderr 尾部 40 行；下次自动重载 |
 | 文件变化检测 | size + mtime 变化自动重载 |
 | 常驻上限 | 默认 4 个 trace_processor（`PERFETTO_MAX_INSTANCES`），超出时 LRU 驱逐空闲的；trace_id 仍有效，用时重载 |
+| 空闲退出 | 30 分钟未用的 trace_processor 退出（`PERFETTO_IDLE_UNLOAD_MIN`，0 关闭）：同机多个会话各带一组子进程时内存会叠加 |
 | 中文路径 | 文件由 .NET 读取，不经过 trace_processor 的 argv |
 | 不走代理 | `SocketsHttpHandler.UseProxy=false`（用户环境全局 export 了 http_proxy） |
 | 管道排空 | stdout/stderr 持续异步读取，防止子进程写满管道阻塞 |

@@ -24,6 +24,22 @@ public class TraceProcessorIntegrationTests
     }
 
     [Fact]
+    public async Task IdleTraceProcessorIsStoppedAndReloadsOnUse()
+    {
+        using TraceManager m = new(new Settings { IdleUnload = TimeSpan.FromSeconds(2) });
+        TraceSession s = await m.LoadAsync(Fixture, RequestContext.None);
+        Assert.True(s.IsLive);
+        for (int i = 0; i < 100 && s.IsLive; i++)
+        {
+            await Task.Delay(100);
+        }
+        Assert.False(s.IsLive);
+        QueryTable t = await m.QueryAsync(s, "SELECT COUNT(*) AS n FROM slice", RequestContext.None);
+        Assert.Null(t.Error);
+        Assert.Equal(2, s.LoadCount);
+    }
+
+    [Fact]
     public async Task ReusesSessionForSamePath()
     {
         using TraceManager m = new(new Settings());

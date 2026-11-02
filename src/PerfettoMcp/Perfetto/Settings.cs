@@ -14,6 +14,11 @@ internal sealed class Settings
 
     public int DefaultMaxRows { get; set; } = 200;
 
+    // Trace processors unused this long are stopped (the trace stays registered and reloads on next use); 0 = never.
+    public TimeSpan? IdleUnload { get; set; } = int.TryParse(Environment.GetEnvironmentVariable("PERFETTO_IDLE_UNLOAD_MIN"), out int m)
+        ? (m > 0 ? TimeSpan.FromMinutes(m) : null)
+        : TimeSpan.FromMinutes(30);
+
     // Background INCLUDE of expensive stdlib modules after a (re)load, only while the trace is idle.
     public bool Prewarm { get; set; } = Environment.GetEnvironmentVariable("PERFETTO_MCP_PREWARM") != "0";
 

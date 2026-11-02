@@ -26,6 +26,8 @@
   several runs back to back and load them all.
 - New tool `syscall_stats` (system-call count / rate / time, failed calls and the most common errno per thread,
   process or syscall) and built-in capture config `syscalls` (raw_syscalls enter / exit + sched).
+- Trace processors unused for 30 min are stopped (`PERFETTO_IDLE_UNLOAD_MIN`, 0 = never); the trace reloads on next
+  use. `execute_sql` names the common traps (Buffer Stuffing, TTID table, vsync ids in SurfaceFlinger slice names).
 
 ## [0.8.1] - 2026-10-27
 
