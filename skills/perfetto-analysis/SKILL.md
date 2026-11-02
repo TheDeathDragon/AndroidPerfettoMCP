@@ -80,6 +80,8 @@ them. Call tools on one trace **sequentially**: they share one trace processor, 
 4. Overview hints: capture / log daemons' own CPU (`cpu_overhead`), `noisy_log_tags`, `repeated_warnings` (calls
    failing in a loop; full list with `android_logs summary=true`), `jit_activity` (a process running without AOT
    code), `vsync_consumers` (animating while nothing is drawn), `missing_services` (1 Hz retry loops).
+5. A thread burning CPU without slow slices (busy-wait, polling with short timeouts, retrying a failing call):
+   record `config=syscalls` for 5–10 s, then `syscall_stats` (calls/s, `failed`, `top_errno`, e.g. futex ETIMEDOUT).
 
 ### Standby / idle power
 1. Capture with `record_trace config=idle` (screen off, device untouched) to keep the capture's own overhead low.

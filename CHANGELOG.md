@@ -24,6 +24,8 @@
 - `record_trace`: `drive_script` / `drive_command` run on the device `drive_delay_s` (default 2) after tracing starts
   and are killed with their children at the trace end (output tail in `drive`); `repeat` / `repeat_gap_s` record
   several runs back to back and load them all.
+- New tool `syscall_stats` (system-call count / rate / time, failed calls and the most common errno per thread,
+  process or syscall) and built-in capture config `syscalls` (raw_syscalls enter / exit + sched).
 
 ## [0.8.1] - 2026-10-27
 

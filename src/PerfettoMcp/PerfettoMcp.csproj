@@ -30,6 +30,7 @@
     <EmbeddedResource Include="..\..\configs\boottrace.pbtxt" LogicalName="config.boot.pbtxt" />
     <EmbeddedResource Include="..\..\configs\heap_dump.pbtxt" LogicalName="config.heap.pbtxt" />
     <EmbeddedResource Include="..\..\configs\idle.pbtxt" LogicalName="config.idle.pbtxt" />
+    <EmbeddedResource Include="..\..\configs\syscalls.pbtxt" LogicalName="config.syscalls.pbtxt" />
   </ItemGroup>
 
   <!-- Claude Code skill shipped in the release archive; the installers copy it to ~/.claude/skills. -->

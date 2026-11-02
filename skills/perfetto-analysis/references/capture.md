@@ -11,6 +11,7 @@ device copy and loads it. The device keeps running while it records: start the c
 | `scenario` | launches, jank, ANR, CPU, binder, IO, memory | sched / freq / block / atrace / FrameTimeline / process stats / logcat; no callstack sampling |
 | `idle` | standby, background power, wakeups | low own overhead; process list once; screen off and leave the device alone |
 | `heap` | Java heap dump of `process=<name>` | one dump per call; for `java_heap` |
+| `syscalls` | busy-wait / polling threads, calls failing in a loop | raw_syscalls enter / exit + sched; heavy, keep it 5–10 s; for `syscall_stats` |
 | `boot` | used by `record_boot` | |
 | a `.pbtxt` path or `config_text` | anything else | e.g. a built-in config plus `ftrace_events: "block/block_rq_issue"`, or `linux.perf` callstack sampling |
 

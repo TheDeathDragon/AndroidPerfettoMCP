@@ -35,7 +35,8 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         `config` is a built-in name — `scenario` (sched / freq / block / atrace am wm gfx view input dalvik binder ... /
         FrameTimeline / process & sys stats / logcat, no callstack sampling), `idle` (standby / power: sched, wakeups,
         freq, idle, suspend, IRQs; process list once, low own overhead), `heap` (Java heap dump of `process`, for
-        java_heap), `boot` — or a local .pbtxt path; or `config_text`: a whole TraceConfig in text format composed for
+        java_heap), `syscalls` (raw_syscalls enter / exit + sched, for syscall_stats; keep it short), `boot` — or a local
+        .pbtxt path; or `config_text`: a whole TraceConfig in text format composed for
         the question at hand (data sources, ftrace events, atrace categories / apps, buffers), e.g. a built-in config
         plus `ftrace_events: "block/block_rq_issue"`. `duration_s`
         overrides the config's duration_ms. The device keeps running normally while recording, so drive the scenario
@@ -53,7 +54,7 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         """,
         new SchemaBuilder()
             .Str("serial", "adb serial; optional when exactly one device is connected.")
-            .Str("config", "Built-in config name (scenario, idle, boot, heap) or a local .pbtxt path (default scenario).")
+            .Str("config", "Built-in config name (scenario, idle, boot, heap, syscalls) or a local .pbtxt path (default scenario).")
             .Str("config_text", "Inline TraceConfig (pbtxt text) instead of `config`; needs duration_ms or `duration_s`.")
             .Num("duration_s", "Recording length in seconds (overrides duration_ms in the config; default: the config's).")
             .Str("process", "Target process for configs with a PROCESS placeholder (built-in `heap`: Java heap dump).")
@@ -357,7 +358,7 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         using Stream? s = Assembly.GetExecutingAssembly().GetManifestResourceStream($"config.{config}.pbtxt");
         if (s is null)
         {
-            throw new McpInvalidParamsException($"unknown built-in config '{config}' (available: scenario, idle, boot, heap) and not a .pbtxt path");
+            throw new McpInvalidParamsException($"unknown built-in config '{config}' (available: scenario, idle, boot, heap, syscalls) and not a .pbtxt path");
         }
         using StreamReader r = new(s);
         return r.ReadToEnd();

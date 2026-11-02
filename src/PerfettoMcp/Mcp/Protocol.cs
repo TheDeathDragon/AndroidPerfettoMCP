@@ -101,14 +101,14 @@ internal static class ServerInstructions
 
         1. `load_trace` first: it returns a `trace_id` and an overview (health issues, launches, top CPU, hints).
            Other tools take an optional `trace_id` (default: the latest load, which other agents sharing this server
-           can change); pass it explicitly whenever more than one trace is loaded. Load two traces for base vs fix.
+           can change); pass it explicitly whenever more than one trace is loaded. Load all runs for base vs fix.
         2. Use the dedicated tools before SQL; they already use the right stdlib modules and joins:
            launches `android_startups` | jank `android_jank_frames`, `frame_intervals` | ANR `android_anrs` |
            CPU `cpu_top_threads`, `cpu_frequency`, `cpu_profile` | heaviest slices `slice_hotspots` |
            thread states `thread_state_breakdown` |
            who a thread waited for `wakeup_chain` (critical path) | binder and locks `android_binder_txns`,
            `lock_contention`, `main_thread_blocking_calls` | memory and IO `memory_summary`, `process_memory`,
-           `io_summary`, `android_gc` | logs `android_logs` | operation latency `event_latency` | heap `java_heap` |
+           `io_summary`, `android_gc` | busy-wait `syscall_stats` | logs `android_logs` | operation latency `event_latency` | heap `java_heap` |
            boot `analyze_bootchart`, `boot_timeline` | diff `compare_traces` | device capture `record_trace`,
            `record_boot` (REBOOTS the device), `profile_threads`.
         3. Drill down by window: a symptom's time range (e.g. frame_intervals gap_start_ts / gap_end_ts) becomes

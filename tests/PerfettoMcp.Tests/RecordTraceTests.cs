@@ -25,6 +25,16 @@ public class RecordTraceTests
     }
 
     [Fact]
+    public void BuiltInSyscallConfigRecordsEnterAndExit()
+    {
+        string cfg = RecordTraceTool.LoadConfig("syscalls");
+        Assert.Contains("raw_syscalls/sys_enter", cfg);
+        Assert.Contains("raw_syscalls/sys_exit", cfg);
+        Assert.Contains("linux.system_info", cfg);
+        Assert.Equal(10000, RecordTraceTool.DurationMs(cfg));
+    }
+
+    [Fact]
     public void BuiltInHeapConfigHasAProcessPlaceholder()
     {
         string cfg = RecordTraceTool.LoadConfig("heap");

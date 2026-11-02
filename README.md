@@ -102,6 +102,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 | `event_latency` | trigger (logcat line or slice) to response latency per operation |
 | `android_anrs` | ANRs and what the main thread was stuck in before each |
 | `android_gc` | ART GC count and cost per process |
+| `syscall_stats` | system-call rates per thread / process / syscall, failed calls and errno (busy-wait, polling); `record_trace config=syscalls` |
 | `android_logs` | logcat search aligned with the timeline; log volume and repeated warnings with `summary` |
 | `memory_summary` / `process_memory` | memory pressure (MemAvailable, swap, LMK, direct reclaim) / one process over time |
 | `io_summary` | D-state blocking and its kernel functions, block device latency, page-cache reads |

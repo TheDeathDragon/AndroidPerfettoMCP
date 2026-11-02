@@ -108,6 +108,7 @@ internal static class Program
         tools.Register(new MemorySummaryTool(traces));
         tools.Register(new ProcessMemoryTool(traces));
         tools.Register(new IoSummaryTool(traces));
+        tools.Register(new SyscallStatsTool(traces));
         tools.Register(new CompareTracesTool(traces));
         tools.Register(new LockContentionTool(traces));
         tools.Register(new AndroidAnrsTool(traces));

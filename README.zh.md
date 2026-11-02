@@ -99,6 +99,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 | `event_latency` | 操作触发（logcat 行或切片）到响应的耗时 |
 | `android_anrs` | ANR 及每次 ANR 前主线程卡在哪里 |
 | `android_gc` | 各进程 ART GC 次数与开销 |
+| `syscall_stats` | 按线程 / 进程 / 系统调用统计调用频率、失败次数与 errno（忙等、轮询）；配合 `record_trace config=syscalls` |
 | `android_logs` | 与时间线对齐的 logcat 检索；`summary` 给出日志量与重复告警 |
 | `memory_summary` / `process_memory` | 系统内存压力（MemAvailable、swap、LMK、直接回收）/ 单进程内存随时间变化 |
 | `io_summary` | D 状态阻塞及内核函数、块设备延迟、页缓存读入 |
