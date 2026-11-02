@@ -40,7 +40,12 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         plus `ftrace_events: "block/block_rq_issue"`. `duration_s`
         overrides the config's duration_ms. The device keeps running normally while recording, so drive the scenario
         (launch, scroll, unlock ...) in parallel, e.g. with an Android-automation MCP, after this call has started;
-        progress is reported every second. Device-side files are removed after a successful pull. Uses `adb` from PATH
+        or let this tool run it: `drive_script` (local shell script) / `drive_command` is pushed and run with the
+        device's sh `drive_delay_s` after tracing starts (default 2 s: android.log starts ~1 s after ftrace), killed if
+        still running at the trace end; mark
+        operations in it with `log -t <tag> <op>` for android_jank_frames segment_by_log_tag. `repeat`=N records N runs
+        (`<name>_r1` ...; `repeat_gap_s` apart) and loads them all; compare them with compare_traces traces_a / traces_b.
+        Progress is reported every second. Device-side files are removed after a successful pull. Uses `adb` from PATH
         (or PERFETTO_MCP_ADB); tries `adb root` (userdebug) but works without it for most data sources.
         On user builds the android.log data source gets nothing (SELinux denies traced_probes the logdr socket), so by
         default (`logcat`=auto) `adb logcat` runs on the host during the recording and is merged with the trace into
@@ -54,7 +59,12 @@ internal sealed partial class RecordTraceTool : TraceToolBase
             .Str("process", "Target process for configs with a PROCESS placeholder (built-in `heap`: Java heap dump).")
             .Str("out_dir", "Local directory for the trace (default ~/perfetto-traces).")
             .Str("name", "File name prefix (default: the config name).")
-            .Bool("load", "Load the pulled trace and return its overview (default true).")
+            .Bool("load", "Load the pulled trace and return its overview (default true; with repeat: load all, no overview).")
+            .Str("drive_script", "Local shell script run on the device (sh) while recording, e.g. input / am / log -t commands.")
+            .Str("drive_command", "Inline shell commands instead of drive_script.")
+            .Num("drive_delay_s", "Seconds between the trace start and the driver start (default 2).")
+            .Int("repeat", "Record this many runs back to back (default 1, max 20).")
+            .Num("repeat_gap_s", "Pause between runs in seconds (default 3).")
             .Enum("logcat", "Capture `adb logcat` alongside and merge it: auto (user builds whose config asks for android.log), "
                 + "on, off. Default auto.", "auto", "on", "off"));
 
@@ -81,38 +91,104 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         }
         long durationMs = DurationMs(config)
             ?? throw new McpInvalidParamsException("the config has no duration_ms; pass duration_s");
+        string? drive = DriveScript(args);
+        double driveDelayS = Math.Clamp(Args.OptionalDouble(args, "drive_delay_s") ?? 2, 0, 60);
+        int repeat = Args.OptionalInt(args, "repeat", 1, 1, 20);
+        double gapS = Math.Clamp(Args.OptionalDouble(args, "repeat_gap_s") ?? 3, 0, 600);
 
-        string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
         string label = SafeName(Args.OptionalString(args, "name") ?? Path.GetFileNameWithoutExtension(configArg));
         string outDir = Args.OptionalString(args, "out_dir")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "perfetto-traces");
         Directory.CreateDirectory(outDir);
-        string local = Path.Combine(outDir, $"{label}_{SafeName(serial)}_{stamp}.pftrace");
-        string id = "mcp_" + stamp;
-        string remoteCfg = $"{RemoteConfigDir}/{id}.pbtxt";
-        string remoteTrace = $"{RemoteTraceDir}/{id}.pftrace";
 
         await DeviceSteps.RootAsync(adb, serial, ct).ConfigureAwait(false);
         string logcatMode = Args.OptionalString(args, "logcat") ?? "auto";
         bool hostLogcat = logcatMode == "on" || (logcatMode == "auto" && config.Contains("\"android.log\"", StringComparison.Ordinal)
             && (await adb.ShellAsync(serial, "getprop ro.build.type", ShortCmd, ct).ConfigureAwait(false)).Stdout.Trim() == "user");
-        string localLogcat = Path.ChangeExtension(local, ".logcat.txt");
-        string tmp = Path.Combine(Path.GetTempPath(), id + ".pbtxt");
-        try
-        {
-            await File.WriteAllTextAsync(tmp, config, ct).ConfigureAwait(false);
-            DeviceSteps.Check(await adb.RunAsync(["-s", serial, "push", tmp, remoteCfg], ShortCmd, ct).ConfigureAwait(false), "push config");
-        }
-        finally
-        {
-            File.Delete(tmp);
-        }
 
         JsonObject result = new() { ["serial"] = serial, ["config"] = configArg, ["duration_s"] = durationMs / 1000.0 };
+        JsonArray runs = new();
+        for (int i = 1; i <= repeat; i++)
+        {
+            if (i > 1 && gapS > 0)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(gapS), ct).ConfigureAwait(false);
+            }
+            string runLabel = repeat > 1 ? $"{label}_r{i}" : label;
+            string progressPrefix = repeat > 1 ? $"run {i}/{repeat}: " : string.Empty;
+            JsonObject run = await CaptureAsync(serial, config, durationMs, outDir, runLabel, hostLogcat, drive, driveDelayS,
+                progressPrefix, ctx).ConfigureAwait(false);
+            runs.Add(run);
+        }
+        if (repeat == 1)
+        {
+            foreach (KeyValuePair<string, JsonNode?> kv in runs[0]!.AsObject().ToList())
+            {
+                result[kv.Key] = kv.Value?.DeepClone();
+            }
+        }
+        else
+        {
+            result["runs"] = runs;
+        }
+
+        if (Args.OptionalBool(args, "load", true))
+        {
+            // The merged zip copies the trace, so it is only built when it is loaded.
+            List<string> toLoad = runs.Select(r => hostLogcat
+                ? TraceBundle.WithLogcat(r!["path"]!.GetValue<string>(), r["logcat_path"]!.GetValue<string>())
+                : r!["path"]!.GetValue<string>()).ToList();
+            JsonObject loadArgs = repeat == 1
+                ? new JsonObject { ["path"] = toLoad[0] }
+                : new JsonObject { ["paths"] = new JsonArray(toLoad.Select(p => (JsonNode)p).ToArray()), ["overview"] = false };
+            ToolCallResult loaded = await new LoadTraceTool(Traces).InvokeAsync(loadArgs, ctx).ConfigureAwait(false);
+            result["load"] = JsonNode.Parse(loaded.Content[0].Text!);
+        }
+        return ToolCallResult.Json(result);
+    }
+
+    // The scenario driver as shell text: a local script file or an inline command.
+    private static string? DriveScript(JsonObject args)
+    {
+        string? path = Args.OptionalString(args, "drive_script");
+        string? inline = Args.OptionalString(args, "drive_command");
+        if (path is not null && inline is not null)
+        {
+            throw new McpInvalidParamsException("pass `drive_script` or `drive_command`, not both");
+        }
+        if (path is not null && !File.Exists(path))
+        {
+            throw new ToolException($"drive_script not found: {path}");
+        }
+        string? text = path is not null ? File.ReadAllText(path) : inline;
+        // Scripts edited on Windows carry CRLF, which breaks every line for the device's sh.
+        return text?.Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
+    private async Task<JsonObject> CaptureAsync(string serial, string config, long durationMs, string outDir, string label,
+        bool hostLogcat, string? drive, double driveDelayS, string progressPrefix, RequestContext ctx)
+    {
+        CancellationToken ct = ctx.Cancellation;
+        string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+        string local = Path.Combine(outDir, $"{label}_{SafeName(serial)}_{stamp}.pftrace");
+        string id = "mcp_" + stamp;
+        string remoteCfg = $"{RemoteConfigDir}/{id}.pbtxt";
+        string remoteTrace = $"{RemoteTraceDir}/{id}.pftrace";
+        string remoteDrive = $"/data/local/tmp/{id}_drive.sh";
+        string localLogcat = Path.ChangeExtension(local, ".logcat.txt");
+        await PushTextAsync(serial, config, remoteCfg, ct).ConfigureAwait(false);
+        if (drive is not null)
+        {
+            await PushTextAsync(serial, drive, remoteDrive, ct).ConfigureAwait(false);
+        }
+
+        JsonObject result = new();
         // Started first so the log covers the whole trace; `-T 1` skips the backlog already in logd's buffers.
         AdbStream? logcat = hostLogcat
             ? adb.Stream(["-s", serial, "logcat", "-b", "all", "-v", "threadtime", "-v", "year", "-T", "1"], localLogcat)
             : null;
+        using CancellationTokenSource driveStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Task<AdbResult>? driving = null;
         bool pulled = false;
         try
         {
@@ -124,7 +200,17 @@ internal sealed partial class RecordTraceTool : TraceToolBase
             {
                 throw new ToolException($"perfetto did not start: {start.Output}");
             }
-            await WaitAsync(serial, pid, durationMs, ctx).ConfigureAwait(false);
+            if (drive is not null)
+            {
+                // The detached session starts ftrace right away; the android.log reader follows about a second later.
+                driving = DriveAsync(serial, remoteDrive, driveDelayS, durationMs, driveStop.Token);
+            }
+            await WaitAsync(serial, pid, durationMs, progressPrefix, ctx).ConfigureAwait(false);
+            if (driving is not null)
+            {
+                result["drive"] = await StopDriveAsync(serial, id, driving, driveStop).ConfigureAwait(false);
+                driving = null;
+            }
             if (logcat is not null)
             {
                 await logcat.DisposeAsync().ConfigureAwait(false);
@@ -141,6 +227,10 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         }
         finally
         {
+            if (driving is not null)
+            {
+                await StopDriveAsync(serial, id, driving, driveStop).ConfigureAwait(false);
+            }
             if (logcat is not null)
             {
                 await logcat.DisposeAsync().ConfigureAwait(false);
@@ -149,8 +239,8 @@ internal sealed partial class RecordTraceTool : TraceToolBase
             {
                 File.Delete(localLogcat);
             }
-            // Only after the pull (or on failure) — never leave configs/traces behind on the device.
-            await adb.ShellAsync(serial, $"rm -f {remoteCfg} {remoteTrace}", ShortCmd, CancellationToken.None).ConfigureAwait(false);
+            // Only after the pull (or on failure) — never leave configs/traces/scripts behind on the device.
+            await adb.ShellAsync(serial, $"rm -f {remoteCfg} {remoteTrace} {remoteDrive}", ShortCmd, CancellationToken.None).ConfigureAwait(false);
         }
         result["path"] = local;
         result["size_mb"] = Math.Round(new FileInfo(local).Length / 1048576.0, 1);
@@ -158,21 +248,65 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         {
             result["logcat_path"] = localLogcat;
         }
+        return result;
+    }
 
-        if (Args.OptionalBool(args, "load", true))
+    private async Task PushTextAsync(string serial, string text, string remote, CancellationToken ct)
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), Path.GetFileName(remote));
+        try
         {
-            // The merged zip copies the trace, so it is only built when it is loaded.
-            string toLoad = hostLogcat ? TraceBundle.WithLogcat(local, localLogcat) : local;
-            ToolCallResult loaded = await new LoadTraceTool(Traces).InvokeAsync(new JsonObject { ["path"] = toLoad }, ctx)
-                .ConfigureAwait(false);
-            result["load"] = JsonNode.Parse(loaded.Content[0].Text!);
+            await File.WriteAllTextAsync(tmp, text, ct).ConfigureAwait(false);
+            DeviceSteps.Check(await adb.RunAsync(["-s", serial, "push", tmp, remote], ShortCmd, ct).ConfigureAwait(false), "push " + Path.GetFileName(remote));
         }
-        return ToolCallResult.Json(result);
+        finally
+        {
+            File.Delete(tmp);
+        }
+    }
+
+    private async Task<AdbResult> DriveAsync(string serial, string remoteDrive, double delayS, long durationMs, CancellationToken ct)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(delayS), ct).ConfigureAwait(false);
+        return await adb.ShellAsync(serial, $"sh {remoteDrive} 2>&1", TimeSpan.FromMilliseconds(durationMs + 120_000), ct).ConfigureAwait(false);
+    }
+
+    // A driver still running when the trace ends is killed on the device (killing the adb client alone would not).
+    private async Task<JsonObject> StopDriveAsync(string serial, string id, Task<AdbResult> driving, CancellationTokenSource stop)
+    {
+        bool finished = driving.IsCompleted;
+        if (!finished)
+        {
+            // Children first: a running `sleep` / `input` keeps the adb shell session open after its parent dies.
+            await adb.ShellAsync(serial, $"for p in $(pgrep -f {id}_drive.sh); do pkill -P $p; kill $p; done", ShortCmd,
+                CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAny(driving, Task.Delay(5000, CancellationToken.None)).ConfigureAwait(false);
+            await stop.CancelAsync().ConfigureAwait(false);
+        }
+        string output;
+        int? exit = null;
+        try
+        {
+            AdbResult r = await driving.ConfigureAwait(false);
+            output = r.Output;
+            exit = r.ExitCode;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ToolException)
+        {
+            output = ex.Message;
+        }
+        string[] lines = output.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n');
+        return new JsonObject
+        {
+            ["finished_before_trace_end"] = finished,
+            ["exit_code"] = exit,
+            ["output_tail"] = string.Join("\n", lines.Skip(Math.Max(0, lines.Length - 15)))
+        };
     }
 
     // Wait on the host while recording (a device-side sleep loop costs measurable CPU in idle traces); only the
     // final flush is awaited on the device.
-    private async Task WaitAsync(string serial, string pid, long durationMs, RequestContext ctx)
+    private async Task WaitAsync(string serial, string pid, long durationMs, string progressPrefix, RequestContext ctx)
     {
         double totalS = durationMs / 1000.0;
         const int TailLimitS = 60;
@@ -185,7 +319,7 @@ internal sealed partial class RecordTraceTool : TraceToolBase
                 long left = durationMs - sw.ElapsedMilliseconds;
                 await Task.Delay((int)Math.Clamp(left, 1, 1000), ctx.Cancellation).ConfigureAwait(false);
                 double s = sw.Elapsed.TotalSeconds;
-                await ctx.ReportProgressAsync(Math.Min(s, totalS), totalS, $"recording on {serial}: {s:0} / {totalS:0} s")
+                await ctx.ReportProgressAsync(Math.Min(s, totalS), totalS, $"{progressPrefix}recording on {serial}: {s:0} / {totalS:0} s")
                     .ConfigureAwait(false);
             }
             Task<AdbResult> wait = adb.ShellAsync(serial,
@@ -195,7 +329,7 @@ internal sealed partial class RecordTraceTool : TraceToolBase
             {
                 await Task.WhenAny(wait, Task.Delay(1000, ctx.Cancellation)).ConfigureAwait(false);
                 ctx.Cancellation.ThrowIfCancellationRequested();
-                await ctx.ReportProgressAsync(totalS, totalS, $"finalizing trace on {serial}").ConfigureAwait(false);
+                await ctx.ReportProgressAsync(totalS, totalS, $"{progressPrefix}finalizing trace on {serial}").ConfigureAwait(false);
             }
             AdbResult r = await wait.ConfigureAwait(false);
             if (r.Stdout.Contains($"waited={TailLimitS}", StringComparison.Ordinal))

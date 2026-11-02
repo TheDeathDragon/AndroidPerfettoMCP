@@ -21,6 +21,9 @@
   hint when a process runs without AOT code) and composite avg / p50 / p90 / p99 in `sf_composition` (also matches the
   pre-Android-16 `composite` slice name).
 - `server_stats` reports the trace_processor_shell in use; the Linux installer links `<prefix>/trace_processor_shell`.
+- `record_trace`: `drive_script` / `drive_command` run on the device `drive_delay_s` (default 2) after tracing starts
+  and are killed with their children at the trace end (output tail in `drive`); `repeat` / `repeat_gap_s` record
+  several runs back to back and load them all.
 
 ## [0.8.1] - 2026-10-27
 

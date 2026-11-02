@@ -109,7 +109,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 | `compare_traces` | base vs fix diff of startup, CPU, main thread, binder, GC, memory, frames, slices, critical path; several runs per side (medians), alignment on startups or log markers |
 | `analyze_bootchart` | init bootchart (dir or .tgz, no trace needed): boot phases and who slowed them |
 | `boot_timeline` | boot trace: boot_progress milestones, system_server phases, slow services and init commands |
-| `record_trace` | record on an adb device (built-in `scenario` / `heap` / `boot` / `idle` configs or your own), pull and load |
+| `record_trace` | record on an adb device (built-in `scenario` / `heap` / `boot` / `idle` configs or your own), optionally running a driver script and several runs, pull and load |
 | `record_boot` | **reboots** the device and captures bootchart + boot trace, then analyzes both (userdebug) |
 | `profile_threads` | simpleperf sampling of chosen threads on the device (userdebug) |
 | `server_stats` | this server's tool durations and slow queries |

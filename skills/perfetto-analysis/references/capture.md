@@ -17,6 +17,11 @@ device copy and loads it. The device keeps running while it records: start the c
 - Callstack sampling (`linux.perf`) is not in `scenario` on purpose: on small-memory devices traced_perf costs
   hundreds of MB and competes for IO, which distorts launch timings. Record a separate trace with perf when you
   need stacks, or use `profile_threads` on the live device (userdebug).
+- Scripted scenarios: `drive_script=<local .sh>` (or `drive_command="..."`) runs on the device 2 s after tracing
+  starts (android.log begins ~1 s after ftrace) and is killed at the trace end; `repeat=N` records N runs
+  (`<name>_r1` ...) and loads them all. Mark each operation in the script with `log -t <tag> <op>`, then
+  `android_jank_frames segment_by_log_tag=<tag>` and `compare_traces traces_a=[...] traces_b=[...] align=marker`.
+  Prefer this over starting a driver in parallel with `sleep`: no blank seconds at the start, no missed operations.
 - Several devices attached: pass `serial`.
 - Keep scenario traces short (10–30 s): long traces load slower and dilute per-window numbers.
 

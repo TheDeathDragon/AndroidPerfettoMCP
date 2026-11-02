@@ -106,7 +106,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 | `compare_traces` | base / fix 对比：启动、CPU、主线程、binder、GC、内存、帧、切片、关键路径；每边多轮（中位数），按启动或日志标记对齐 |
 | `analyze_bootchart` | init bootchart（目录或 .tgz，无需 trace）：开机阶段及拖慢者 |
 | `boot_timeline` | 开机 trace：boot_progress 里程碑、system_server 阶段、慢服务与慢 init 命令 |
-| `record_trace` | 在 adb 设备上录制（内置 `scenario` / `heap` / `boot` / `idle` 配置或自定义），拉回并加载 |
+| `record_trace` | 在 adb 设备上录制（内置 `scenario` / `heap` / `boot` / `idle` 配置或自定义），可同时执行驱动脚本、连录多轮，拉回并加载 |
 | `record_boot` | **重启**设备并采集 bootchart + 开机 trace，然后分析（需 userdebug） |
 | `profile_threads` | 设备上用 simpleperf 对指定线程采样（需 userdebug） |
 | `server_stats` | 本服务的工具耗时与慢查询 |
