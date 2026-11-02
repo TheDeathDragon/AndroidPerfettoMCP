@@ -5,6 +5,10 @@
 - Fix: `visible_jank` (`android_jank_frames`, `compare_traces`) counted pure Buffer Stuffing frames, which Android 16
   marks Late Present (631 instead of 74 visible of 934 SystemUI frames). It now also skips dropped buffers superseded
   by a newer buffer of the same layer in the same display frame (new columns `dropped`, `dropped_superseded`).
+- `android_jank_frames`: present cadence of the main layer (`stalls` over 1.5 vsync, `max_gap_ms`, `stall_ms`),
+  `vsync_ms` / `refresh_hz` and `visible_jank_per_s`; `segment_by_log_tag` / `end_marker` / `merge_repeats` for one row
+  per log-marked operation; `group_by=layer`; `worst_visible_causes` lists each frame token once with its layers and
+  the token's UI-thread (`ui_ms`) and RenderThread (`rt_ms`) time.
 
 ## [0.8.1] - 2026-10-27
 

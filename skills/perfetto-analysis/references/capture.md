@@ -47,5 +47,6 @@ Reboots the device, captures the init bootchart and a Perfetto boot trace, then 
 - Repeat each scenario several times and compare distributions; one run is anecdote.
 - Cold launch: force-stop and drop caches the same way for every run; keep the test script's own work (shell
   loops, `am start -W`) out of the measured window.
-- Mark operations from the test script (`log -t <tag> '<op>'`) and measure with `event_latency anchor_tag=<tag>`;
+- Mark operations from the test script (`log -t <tag> '<op>'`, `log -t <tag> done` after the last) and split frames
+  with `android_jank_frames segment_by_log_tag=<tag>`; measure latency with `event_latency anchor_tag=<tag>`;
   adbd also logs the command text, so filter by tag.

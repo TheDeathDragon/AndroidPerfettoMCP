@@ -88,7 +88,7 @@ Loading a very large trace can take longer than the client's tool timeout; raise
 | `list_tables` / `list_table_structure` / `list_stdlib_modules` | schema and stdlib module lookup |
 | `list_processes` / `list_threads_in_process` | processes and threads by CPU time |
 | `android_startups` | app launches (cold / warm / hot, TTID / TTFD); per launch: breakdown, main thread, slow-launch rules, critical path |
-| `android_jank_frames` | FrameTimeline jank per process, visible vs buffer stuffing, causes of the worst frames |
+| `android_jank_frames` | FrameTimeline jank per process / layer / log-marked operation, present cadence (stalls), vsync, causes of the worst frames |
 | `frame_intervals` | frame cadence and freezes of any render thread (incl. GL / SurfaceView apps) |
 | `thread_state_breakdown` | Running / Runnable / Sleeping / D-state of a thread or process in a window |
 | `cpu_top_threads` | CPU per thread / process / thread name in a window; thread churn |

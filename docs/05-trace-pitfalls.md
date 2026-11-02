@@ -107,6 +107,12 @@ dur = -1，会"覆盖"之后的任何窗口。统计前排除 Z/X/x 或只取窗
   可见掉帧要再排除纯 Buffer Stuffing。`App Deadline Missed, Buffer Stuffing` 这类组合仍算。
 - `Dropped Frame` 若同一 `display_frame_token` 上同图层有更新的 buffer 上屏，屏幕照常刷新，不算可见掉帧（`dropped_superseded`）。
   App 出帧变快、提前排队时这类帧会大量出现，只数掉帧会得出「修复后更差」的反向结论；真实停顿看上屏间隔。
+- 上屏间隔（`android_jank_frames` 的 `stalls` / `max_gap_ms` / `stall_ms`）：主图层相邻两次上屏的间隔，超过 1.5 个 vsync
+  记一次停顿，超出一个 vsync 的部分累计为卡住时长；vsync 取 SF 预期显示帧间隔的中位数。只在内容持续变化时有意义：
+  分段（`segment_by_log_tag`）内按原始间隔算；整段时间隔最多计「一个 vsync + 收尾帧迟到时长」，静止期不算卡住。
+- 不同刷新率对比：90 Hz 同样操作帧数多约 40%，卡顿百分比与每秒次数给出的差距不同，要同时看 `vsync_ms`、
+  `visible_jank_per_s` 与 `stall_ms`。
+- 同一帧 token 会对应多个图层（一次 doFrame 画状态栏和通知栏），也会对应多个 `DrawFrames`；按 token 关联 UI / RT 耗时时取最大值。
 - 一帧"慢"的归因顺序：管线编译（`CreateGraphicsPipeline-CompileAfterCacheMiss`）→ 主线程 D/Runnable → 主线程等 RenderThread →
   主线程自身工作（`android_jank_frames.worst_visible_causes`）。
 - 亮屏时 App 帧 `waitForBufferRelease` 几百 ms 不是 App 的问题：SF 在 `setPowerMode(ON)` 期间不释放缓冲区，看与 `setPowerMode(*)` 的重叠。

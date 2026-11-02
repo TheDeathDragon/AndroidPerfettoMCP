@@ -222,8 +222,19 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
         `visible_jank` counts frames presented late or dropped, except pure "Buffer Stuffing" frames (Late Present only
         because the app queued ahead) and dropped buffers superseded by a newer buffer of the same layer in the same
         display frame (`dropped_superseded`: the screen still refreshed). `janky` counts every jank_type != None.
+        Present cadence of the main layer (most frames): `stalls` = intervals between presented buffers longer than
+        1.5 vsync, `max_gap_ms`, `stall_ms` = time stuck beyond one vsync; this is what the user sees when drops and
+        jank counts disagree. Without segments an interval counts at most one vsync plus the lateness of the buffer
+        that ended it (idle time is not a stall); within segments the raw interval counts.
+        `segment_by_log_tag` cuts the window at log markers (e.g. a driver script's `log -t PerfTest <op>`): one row
+        per operation and process with the same metrics, `vsync_ms` per segment for refresh-rate comparisons.
         """,
         TimeWindow.AddParams(ProcessSelector.AddParams(new SchemaBuilder()))
+            .Str("segment_by_log_tag", "Log tag whose messages open segments named by the message; each runs to the next marker.")
+            .Str("end_marker", "Marker message that closes a segment without opening one (default `done`).")
+            .Bool("merge_repeats", "Merge segments named `<op>_<n>` into one row per operation (default false).")
+            .Enum("group_by", "Rows per process (default) or per layer (windows of one process, e.g. SystemUI bars).",
+                "process", "layer")
             .Int("limit", "Worst frames to list (default 20).")
             .TraceId());
 
@@ -234,18 +245,29 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
         TimeWindow w = TimeWindow.Parse(args);
         string proc = ProcessSelector.Predicate(args) ?? "1";
         string from = $"actual_frame_timeline_slice a LEFT JOIN process p USING (upid) WHERE {proc} AND {w.Overlaps("a.ts", "a.dur")}";
+        bool byLayer = Args.OptionalString(args, "group_by") == "layer";
+        string? tag = Args.OptionalString(args, "segment_by_log_tag");
 
         JsonObject report = new() { ["window"] = w.Description };
-        report["per_process"] = await SectionAsync(s, $"""
-            {w.Prelude}SELECT a.upid, p.name AS process, COUNT(*) AS frames,
-                   SUM({FrameTimeline.Visible("a")}) AS visible_jank,
-                   ROUND(100.0 * SUM({FrameTimeline.Visible("a")}) / COUNT(*), 1) AS visible_jank_pct,
-                   SUM(a.present_type = 'Dropped Frame') AS dropped, SUM({FrameTimeline.Superseded("a")}) AS dropped_superseded,
-                   SUM(a.jank_type != 'None') AS janky, SUM(a.jank_type = 'Buffer Stuffing') AS buffer_stuffing_only,
-                   ROUND(AVG(a.dur) / 1e6, 2) AS avg_ms, ROUND(MAX(a.dur) / 1e6, 2) AS max_ms
-            FROM {from}
-            GROUP BY a.upid ORDER BY visible_jank DESC, janky DESC LIMIT 30
-            """, ctx, 30).ConfigureAwait(false);
+        FrameStats whole = FrameStats.Whole(w, proc, byLayer);
+        QueryTable vsync = await RunAsync(s, whole.VsyncQuery(), ctx, 1).ConfigureAwait(false);
+        if (vsync.Rows.Count > 0 && vsync.Rows[0][0] is long period && period > 0)
+        {
+            report["vsync_ms"] = Math.Round(period / 1e6, 2);
+            report["refresh_hz"] = Math.Round(1e9 / period, 1);
+        }
+        report[byLayer ? "per_layer" : "per_process"] = await SectionAsync(s, whole.WholeQuery(60), ctx, 60).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            FrameStats seg = FrameStats.Segmented(w, proc, tag.Trim(), Args.OptionalString(args, "end_marker") ?? "done", byLayer);
+            JsonNode rows = await SectionAsync(s, seg.SegmentQuery(Args.OptionalBool(args, "merge_repeats", false), 300), ctx, 300)
+                .ConfigureAwait(false);
+            report["segments"] = rows;
+            if (rows["row_count"]?.ToString() == "0")
+            {
+                report["segments_hint"] = $"no android_logs lines with tag '{tag.Trim()}' in the window; user builds need the merged host logcat (record_trace logcat=on, or load_trace logcat=...)";
+            }
+        }
         report["jank_types"] = await SectionAsync(s, $"""
             {w.Prelude}SELECT p.name AS process, a.jank_type, COUNT(*) AS n,
                    SUM({FrameTimeline.Visible("a")}) AS visible
@@ -275,19 +297,24 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
          'layout', 'draw', 'flush layers', 'queueBuffer', 'dequeueBuffer')
         """;
 
-    // Worst janky frames: where the main thread and RenderThread spent the frame, incl. GPU pipeline compilation.
+    // Worst janky frames (one per frame token: a doFrame can feed several layers): where the main thread and
+    // RenderThread spent the frame, incl. GPU pipeline compilation.
     private async Task<JsonNode> CausesAsync(TraceSession s, string from, string prelude, RequestContext ctx)
     {
         QueryTable t;
         try
         {
             t = await RunAsync(s, $"""
-            {prelude}WITH f AS (
-              SELECT ROW_NUMBER() OVER (ORDER BY a.dur DESC) AS k, a.ts, a.dur, a.ts + a.dur AS e, a.upid, a.name AS token,
-                     p.name AS process, a.jank_type
+            {prelude}WITH f0 AS (
+              SELECT a.ts, a.dur, a.upid, a.name AS token, p.name AS process, a.jank_type,
+                     ROW_NUMBER() OVER (PARTITION BY a.upid, a.name ORDER BY a.dur DESC) AS tr,
+                     GROUP_CONCAT(a.layer_name, ' | ') OVER (PARTITION BY a.upid, a.name) AS layers
               FROM {from} AND {FrameTimeline.Visible("a")} AND a.upid IS NOT NULL
-                AND p.name NOT GLOB '*surfaceflinger*'
-              ORDER BY a.dur DESC LIMIT {CauseFrames}),
+                AND p.name NOT GLOB '*surfaceflinger*'),
+            f AS (
+              SELECT ROW_NUMBER() OVER (ORDER BY dur DESC) AS k, ts, dur, ts + dur AS e, upid, token, process,
+                     layers AS layer_name, jank_type
+              FROM f0 WHERE tr = 1 ORDER BY dur DESC LIMIT {CauseFrames}),
             th AS (SELECT f.k, t.utid, IIF(t.tid = pr.pid, 'main', 'render') AS role
                    FROM f JOIN process pr ON pr.upid = f.upid JOIN thread t ON t.upid = f.upid
                    WHERE t.tid = pr.pid OR t.name = 'RenderThread'),
@@ -307,7 +334,11 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
                      AND (x.name = 'CreateGraphicsPipeline-CompileAfterCacheMiss' OR x.name GLOB '*ompile*hader*'
                           OR x.name GLOB '*hader*ompil*' OR x.name GLOB 'GrGLProgramBuilder*')
                    GROUP BY 1)
-            SELECT f.ts, ROUND(f.dur / 1e6, 2) AS dur_ms, f.process, f.token, f.jank_type,
+            SELECT f.ts, ROUND(f.dur / 1e6, 2) AS dur_ms, f.process, f.layer_name, f.token, f.jank_type,
+              ROUND((SELECT MAX(x.dur) FROM th JOIN thread_track tt ON tt.utid = th.utid JOIN slice x ON x.track_id = tt.id
+                 WHERE th.k = f.k AND th.role = 'main' AND x.name = 'Choreographer#doFrame ' || f.token) / 1e6, 1) AS ui_ms,
+              ROUND((SELECT MAX(x.dur) FROM th JOIN thread_track tt ON tt.utid = th.utid JOIN slice x ON x.track_id = tt.id
+                 WHERE th.k = f.k AND th.role = 'render' AND x.name = 'DrawFrames ' || f.token) / 1e6, 1) AS rt_ms,
               ROUND((SELECT SUM(d) FROM st WHERE st.k = f.k AND role = 'main' AND state = 'Running') / 1e6, 1) AS main_running_ms,
               ROUND((SELECT SUM(d) FROM st WHERE st.k = f.k AND role = 'main' AND state = 'S') / 1e6, 1) AS main_sleeping_ms,
               ROUND((SELECT SUM(d) FROM st WHERE st.k = f.k AND role = 'main' AND state IN ('R', 'R+')) / 1e6, 1) AS main_runnable_ms,

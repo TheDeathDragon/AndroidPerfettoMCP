@@ -85,7 +85,7 @@ claude mcp add perfetto --scope user -- ~/.local/share/perfetto-mcp/perfetto-mcp
 | `list_tables` / `list_table_structure` / `list_stdlib_modules` | 表结构与 stdlib 模块查询 |
 | `list_processes` / `list_threads_in_process` | 按 CPU 时间排序的进程 / 线程 |
 | `android_startups` | 应用启动（冷 / 温 / 热，TTID / TTFD）；单次启动的拆解、主线程、慢启动规则、关键路径 |
-| `android_jank_frames` | FrameTimeline 掉帧：按进程统计，可见掉帧与 Buffer Stuffing 分开，最差帧归因 |
+| `android_jank_frames` | FrameTimeline 掉帧：按进程 / 图层 / 日志标记的操作分段统计，上屏间隔（停顿）、vsync 周期，最差帧归因 |
 | `frame_intervals` | 任意渲染线程的帧节奏与冻结（含 GL / SurfaceView 应用） |
 | `thread_state_breakdown` | 线程 / 进程在窗口内的 Running / Runnable / Sleeping / D 状态 |
 | `cpu_top_threads` | 窗口内按线程 / 进程 / 线程名的 CPU 占用；反复新建的线程 |
