@@ -247,7 +247,7 @@ internal sealed partial class CompareTracesTool : TraceToolBase
         await AddAsync(m, s, $"""
             SELECT COUNT(*) AS "frames.count", SUM(a.jank_type != 'None') AS "frames.janky",
                    100.0 * SUM(a.jank_type != 'None') / NULLIF(COUNT(*), 0) AS "frames.jank_pct",
-                   100.0 * SUM(a.present_type IN ('Late Present', 'Dropped Frame')) / NULLIF(COUNT(*), 0) AS "frames.visible_jank_pct",
+                   100.0 * SUM({FrameTimeline.Visible("a")}) / NULLIF(COUNT(*), 0) AS "frames.visible_jank_pct",
                    MAX(a.dur) / 1e6 AS "frames.max_ms"
             FROM actual_frame_timeline_slice a JOIN process p USING (upid)
             WHERE {proc} AND {w.Overlaps("a.ts", "a.dur")}

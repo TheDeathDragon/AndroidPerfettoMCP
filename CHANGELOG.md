@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Fix: `visible_jank` (`android_jank_frames`, `compare_traces`) counted pure Buffer Stuffing frames, which Android 16
+  marks Late Present (631 instead of 74 visible of 934 SystemUI frames). It now also skips dropped buffers superseded
+  by a newer buffer of the same layer in the same display frame (new columns `dropped`, `dropped_superseded`).
+
 ## [0.8.1] - 2026-10-27
 
 - Fix: `android_gc` running / runnable / D-state times were 0 when the GC thread was split into a shadow utid (the

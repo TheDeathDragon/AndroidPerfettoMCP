@@ -219,8 +219,9 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
         Frame jank from FrameTimeline (actual_frame_timeline_slice): per-process frame/jank counts, jank types and
         the longest janky frames with their expected duration. Needs the `android.surfaceflinger.frametimeline`
         data source. Without a process filter all processes (incl. surfaceflinger) are summarized.
-        `visible_jank` counts frames presented late or dropped; `janky` also counts "Buffer Stuffing" frames, which
-        are presented on time (the app is queuing ahead) and are not user-visible jank by themselves.
+        `visible_jank` counts frames presented late or dropped, except pure "Buffer Stuffing" frames (Late Present only
+        because the app queued ahead) and dropped buffers superseded by a newer buffer of the same layer in the same
+        display frame (`dropped_superseded`: the screen still refreshed). `janky` counts every jank_type != None.
         """,
         TimeWindow.AddParams(ProcessSelector.AddParams(new SchemaBuilder()))
             .Int("limit", "Worst frames to list (default 20).")
@@ -237,8 +238,9 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
         JsonObject report = new() { ["window"] = w.Description };
         report["per_process"] = await SectionAsync(s, $"""
             {w.Prelude}SELECT a.upid, p.name AS process, COUNT(*) AS frames,
-                   SUM(a.present_type IN ('Late Present', 'Dropped Frame')) AS visible_jank,
-                   ROUND(100.0 * SUM(a.present_type IN ('Late Present', 'Dropped Frame')) / COUNT(*), 1) AS visible_jank_pct,
+                   SUM({FrameTimeline.Visible("a")}) AS visible_jank,
+                   ROUND(100.0 * SUM({FrameTimeline.Visible("a")}) / COUNT(*), 1) AS visible_jank_pct,
+                   SUM(a.present_type = 'Dropped Frame') AS dropped, SUM({FrameTimeline.Superseded("a")}) AS dropped_superseded,
                    SUM(a.jank_type != 'None') AS janky, SUM(a.jank_type = 'Buffer Stuffing') AS buffer_stuffing_only,
                    ROUND(AVG(a.dur) / 1e6, 2) AS avg_ms, ROUND(MAX(a.dur) / 1e6, 2) AS max_ms
             FROM {from}
@@ -246,19 +248,20 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
             """, ctx, 30).ConfigureAwait(false);
         report["jank_types"] = await SectionAsync(s, $"""
             {w.Prelude}SELECT p.name AS process, a.jank_type, COUNT(*) AS n,
-                   SUM(a.present_type IN ('Late Present', 'Dropped Frame')) AS visible
+                   SUM({FrameTimeline.Visible("a")}) AS visible
             FROM {from} AND a.jank_type != 'None'
             GROUP BY a.upid, a.jank_type ORDER BY visible DESC, n DESC LIMIT 30
             """, ctx, 30).ConfigureAwait(false);
         report["worst_frames"] = await SectionAsync(s, $"""
             {w.Prelude}WITH worst AS (
-              SELECT a.id, a.ts, a.dur, a.name, a.upid, a.layer_name, a.jank_type, a.present_type, p.name AS process
+              SELECT a.id, a.ts, a.dur, a.name, a.upid, a.layer_name, a.jank_type, a.present_type, p.name AS process,
+                     {FrameTimeline.Visible("a")} AS visible
               FROM {from} AND a.jank_type != 'None'
-              ORDER BY a.present_type IN ('Late Present', 'Dropped Frame') DESC, a.dur DESC LIMIT {limit})
+              ORDER BY visible DESC, a.dur DESC LIMIT {limit})
             SELECT w.ts, ROUND(w.dur / 1e6, 2) AS dur_ms,
                    ROUND((SELECT e.dur FROM expected_frame_timeline_slice e WHERE e.upid = w.upid AND e.name = w.name LIMIT 1) / 1e6, 2) AS expected_ms,
-                   w.jank_type, w.present_type, w.process, w.layer_name, w.name AS frame_token
-            FROM worst w ORDER BY w.present_type IN ('Late Present', 'Dropped Frame') DESC, w.dur DESC
+                   w.jank_type, w.present_type, w.visible, w.process, w.layer_name, w.name AS frame_token
+            FROM worst w ORDER BY w.visible DESC, w.dur DESC
             """, ctx, limit).ConfigureAwait(false);
         report["worst_visible_causes"] = await CausesAsync(s, from, w.Prelude, ctx).ConfigureAwait(false);
         return ToolCallResult.Json(report);
@@ -282,7 +285,7 @@ internal sealed class AndroidJankFramesTool : TraceToolBase
             {prelude}WITH f AS (
               SELECT ROW_NUMBER() OVER (ORDER BY a.dur DESC) AS k, a.ts, a.dur, a.ts + a.dur AS e, a.upid, a.name AS token,
                      p.name AS process, a.jank_type
-              FROM {from} AND a.present_type IN ('Late Present', 'Dropped Frame') AND a.upid IS NOT NULL
+              FROM {from} AND {FrameTimeline.Visible("a")} AND a.upid IS NOT NULL
                 AND p.name NOT GLOB '*surfaceflinger*'
               ORDER BY a.dur DESC LIMIT {CauseFrames}),
             th AS (SELECT f.k, t.utid, IIF(t.tid = pr.pid, 'main', 'render') AS role

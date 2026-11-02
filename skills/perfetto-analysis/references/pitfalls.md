@@ -17,8 +17,10 @@
 - Load average counts D-state; idle devices with sleeping kernel threads in D show a high loadavg.
 
 ## Frames
-- FrameTimeline "Buffer Stuffing" frames are presented on time: not user-visible jank. Count visible jank as
-  late present or dropped frames (`visible_jank`).
+- FrameTimeline pure "Buffer Stuffing" frames are not user-visible jank (the app queued ahead), although Android 16
+  marks them Late Present. Dropped frames superseded by a newer buffer of the same layer in the same display frame are
+  not visible either. `visible_jank` excludes both; in hand-written SQL use `jank_type != 'Buffer Stuffing'` on top of
+  the present_type filter.
 - Attribution order for a slow frame: pipeline / shader compilation, main thread D or Runnable, main thread waiting
   for RenderThread, the main thread's own work.
 - Screen-on: hundreds of ms in `waitForBufferRelease` while SurfaceFlinger is in `setPowerMode(ON)` is display

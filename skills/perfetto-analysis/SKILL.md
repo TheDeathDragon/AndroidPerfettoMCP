@@ -43,8 +43,8 @@ them. Call tools on one trace **sequentially**: they share one trace processor, 
    first frame with `event_latency`.
 
 ### Jank, stutter, freezes, low fps
-1. App with FrameTimeline: `android_jank_frames process_name=...`. Use `visible_jank` (late / dropped), not `janky`
-   (Buffer Stuffing frames are on time). `worst_visible_causes` attributes the worst frames.
+1. App with FrameTimeline: `android_jank_frames process_name=...`. Use `visible_jank`, not `janky` (Buffer Stuffing
+   frames and superseded drops are not visible). `worst_visible_causes` attributes the worst frames.
 2. Empty result (GL / SurfaceView / games / camera previews have no FrameTimeline): find the render thread with
    `list_threads_in_process` (busiest threads), then `frame_intervals process_name=... thread_name=...` → fps,
    interval percentiles, freezes with `gap_start_ts` / `gap_end_ts`, and `freeze_summary` (Running / Runnable share

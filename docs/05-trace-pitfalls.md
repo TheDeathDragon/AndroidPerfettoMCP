@@ -102,8 +102,11 @@ dur = -1，会"覆盖"之后的任何窗口。统计前排除 Z/X/x 或只取窗
 
 ## 9. 帧与显示
 
-- FrameTimeline `jank_type = 'Buffer Stuffing'` 的帧多为 On-time Present：**不是可见掉帧**；可见掉帧看
-  `present_type IN ('Late Present','Dropped Frame')`。滑动场景 Buffer Stuffing 常占 70%+，按 `jank_type != 'None'` 统计会严重夸大。
+- FrameTimeline 纯 `jank_type = 'Buffer Stuffing'` 的帧**不是可见掉帧**（App 提前排队）。Android 16 上这类帧的 `present_type`
+  也是 `Late Present`，所以 `present_type IN ('Late Present','Dropped Frame')` 仍会严重夸大（实测 SystemUI 下拉 631 对 74）；
+  可见掉帧要再排除纯 Buffer Stuffing。`App Deadline Missed, Buffer Stuffing` 这类组合仍算。
+- `Dropped Frame` 若同一 `display_frame_token` 上同图层有更新的 buffer 上屏，屏幕照常刷新，不算可见掉帧（`dropped_superseded`）。
+  App 出帧变快、提前排队时这类帧会大量出现，只数掉帧会得出「修复后更差」的反向结论；真实停顿看上屏间隔。
 - 一帧"慢"的归因顺序：管线编译（`CreateGraphicsPipeline-CompileAfterCacheMiss`）→ 主线程 D/Runnable → 主线程等 RenderThread →
   主线程自身工作（`android_jank_frames.worst_visible_causes`）。
 - 亮屏时 App 帧 `waitForBufferRelease` 几百 ms 不是 App 的问题：SF 在 `setPowerMode(ON)` 期间不释放缓冲区，看与 `setPowerMode(*)` 的重叠。
