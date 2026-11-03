@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-03
+
+- Skill: playbooks for SurfaceFlinger-side jank (GPU composition vs the HWC's view), boot critical path and boot A/B,
+  early-boot HAL CPU, same-scenario A/B with runtime switches and side effects; pitfalls for idle present gaps at the
+  end of animations, mixed refresh rates, exited threads' CPU, and `speed` without an app image starting slower than
+  `verify`.
+
 ## [0.9.0] - 2026-11-02
 
 - Fix: `visible_jank` (`android_jank_frames`, `compare_traces`) counted pure Buffer Stuffing frames, which Android 16
