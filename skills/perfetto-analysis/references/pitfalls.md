@@ -18,6 +18,8 @@
   them apart (some SoCs run little and big cores at the same top frequency); check `clusters_from`.
 - Android 16 SurfaceFlinger slices carry the vsync id (`composite 137496`): match with GLOB, not `=`.
 - Load average counts D-state; idle devices with sleeping kernel threads in D show a high loadavg.
+- `/proc/<pid>/task/*/stat` only lists live threads: CPU burnt by short-lived worker threads shows up only in the
+  process total (or in a trace / bootchart). `ps -T` TIME has one-second resolution.
 
 ## Frames
 - FrameTimeline pure "Buffer Stuffing" frames are not user-visible jank (the app queued ahead), although Android 16
@@ -29,6 +31,13 @@
 - Screen-on: hundreds of ms in `waitForBufferRelease` while SurfaceFlinger is in `setPowerMode(ON)` is display
   power-up, not the app.
 - Apps rendering on their own GL thread have no FrameTimeline: use `frame_intervals`.
+- A present gap at the end of an animation is often idle, not a stall: the app stops requesting frames for tens of
+  ms and then draws one last frame. Within log-marker segments gaps count raw; check for `Choreographer#doFrame` on
+  the main thread inside the gap before reporting it.
+- A long present gap with a short UI-thread frame: the time is after the UI thread (RenderThread, SF, GPU) or the
+  app was idle; locate the gap by present times and look at each thread inside it.
+- A window that mixes refresh rates (e.g. switching to a 60 Hz camera) shows an average `vsync_ms` between the
+  two; jank counts and `Display HAL` jank there come partly from the mode switches.
 
 ## Memory
 - Use MemAvailable, not MemFree (page cache is reclaimable).
@@ -55,6 +64,11 @@
 - `OpenDexFilesFromOat` with `filter=verify` means no AOT code (interpreter + JIT); `<uses-library>` jars opened by
   the app are not app code.
 - installd CPU during a launch is not always dexopt (e.g. storage size queries); check its AIDL slice names.
+- `speed` is not always faster to start than `verify`. For verify-level code ART builds a runtime app image
+  (`/data/user_de/<user>/<pkg>/cache/oat_primary/<isa>/*.art`) and maps classes from it; a prebuilt `speed` odex
+  without a build-time app image (no `--app-image-file` / profile in the dexpreopt invocation) gets neither, so
+  start-up loads classes one by one and pages in a much larger odex. Seen as a ~1 s slower SystemUI start during
+  boot. Compare `AppImage:Loading` and the number of `L...;` class-load slices.
 
 ## Heap dumps
 - No primitive field values (cannot read flags like `mDestroyed`); judge leaks by reachable instance counts across

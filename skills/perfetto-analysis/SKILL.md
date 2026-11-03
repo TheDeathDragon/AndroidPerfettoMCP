@@ -38,7 +38,10 @@ them. Call tools on one trace **sequentially**: they share one trace processor, 
 3. Drill per finding with `startup_id=N`: `main_thread_blocking_calls`, `android_binder_txns` (server side and its
    reason), `lock_contention`, `io_summary`, `cpu_top_threads` (competing processes), `cpu_frequency`, `android_gc`.
 4. Dex / compile state: findings on OpenDexFilesFromOat / odex filter; `filter=verify` means interpreted + JIT.
-   A prebuilt odex that is opened and then unloaded (falling back to the vdex) means it was rejected.
+   A prebuilt odex that is opened and then unloaded (falling back to the vdex) means it was rejected; artd logs
+   `kOatContextOutOfDate ... Context was <stored in the odex = build time>. The expected context is <runtime>`.
+   Also check the app image: an `AppImage:Loading` slice inside `bindApplication` means classes come mapped from an
+   image; hundreds of `L<class>;` class-load slices instead mean there is none (see Pitfalls / Launch).
 5. TTFD equal to TTID: check `REPORT_FULLY_DRAWN_EARLY`. Camera-like apps: TTID is not "usable"; measure the real
    first frame with `event_latency`.
 
@@ -60,6 +63,11 @@ them. Call tools on one trace **sequentially**: they share one trace processor, 
 4. Periodic freezes: look for the trigger just before each `gap_start_ts` with `android_logs` (the app's own tags)
    or `slice_hotspots` over a short window; compare several freezes. Check `android_gc` and `memory_summary` for
    the same windows.
+5. SurfaceFlinger-side jank (`SurfaceFlinger GPU Deadline Missed`, `Display HAL`, composite near the vsync budget):
+   count GPU-composited frames per operation (SF `composeSurfaces` longer than ~1 ms means client composition) and
+   compare with the vendor HWC's own view (`dumpsys SurfaceFlinger` per-layer `DEVICE` / `CLIENT`,
+   `forceClientComposition=true`). SF itself forces CLIENT for rounded corners, shadows, blur and stretch; whether the
+   rest of the frame stays on hardware is the HWC's decision (vendor debug properties usually log it).
 
 ### ANR
 1. `android_anrs [process_name=...]`: per ANR `likely_blockers`, `stuck_binder` (unanswered call, destination
@@ -108,6 +116,17 @@ slowest requests, page-cache reads per process. Kernel threads are excluded by d
 2. Boot trace: `boot_timeline` → boot_progress milestones, system_server phases, slowest services, other long
    system_server work, `slow_init_commands`. Drill into a phase with the per-window tools.
 3. Capture both at once with `record_boot` — it **reboots the device**; ask the user before calling it.
+4. Boot is the critical path of whatever gates the boot animation (on phones usually the keyguard drawn by SystemUI):
+   find the gate in logs (`KeyguardServiceDelegate`, `wm_boot_animation_done`), then break down that process's
+   `bindApplication` with `thread_state_breakdown` (Running / Runnable / D) and its child slices.
+5. Did a change move boot time? Record at least two boots per side and compare phase intervals (e.g. system_server
+   start → boot animation end), not absolute timestamps: early phases drift by ±0.3 s between boots. For dexopt
+   changes, A/B on the device with `cmd package compile -m <filter> -f <pkg>` and restore with
+   `pm delete-dexopt <pkg>`; also compare the bootchart disk read volume.
+6. An early-boot process burning CPU before the boot trace starts (it starts once traced is up, often ~15–20 s):
+   `analyze_bootchart focus_process=<name>` for its per-sample CPU and thread count, then reproduce at runtime with
+   `record_trace` + `linux.perf` (`target_cmdline`) and `drive_command="setprop ctl.restart <service>"`, then
+   `cpu_profile pid=<new pid>`.
 
 ### Operation latency (tap → result, key → screen on)
 `event_latency anchor_log="<marker text>" anchor_tag=<tag> target_globs=["<slice glob>", ...]
@@ -130,6 +149,16 @@ operations) and read the per-`anchor_kind` summary. Write markers from the test 
 4. Read nested-slice and whole-process deltas with care: slices whose names encode per-run details (frame resync
    counts) and background-thread binder time can dominate the diff without being on the launch path; confirm with
    the critical-path section.
+5. Compare the same scenario only. Which apps are on screen changes the result more than most fixes: a camera
+   preview switches the refresh rate and can force GPU composition, so a "recents" operation right after the camera
+   is a different workload from recents over ordinary apps. Split mixed scenarios into dedicated scripts before
+   attributing.
+6. Prefer runtime switches to rebuilds for A/B: properties the code re-reads per frame (`setprop` takes effect at
+   once), properties read at service start (`setprop ctl.restart <service>`; non-persistent `debug.*` values are lost
+   on reboot), or a second entry point of the same app whose name does not match a name-based rule. Record what you
+   changed and restore every item afterwards.
+7. Measure the side effects a fix can have elsewhere: an AOT change that halves UI jank can still slow boot; report
+   both and leave the trade-off to the user.
 
 ## Capturing on a device
 See `references/capture.md` for configs, durations, user vs userdebug builds and how to drive the scenario while
