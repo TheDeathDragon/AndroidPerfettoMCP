@@ -277,18 +277,22 @@ internal sealed class Supervisor
         TaskCompletionSource<JsonObject> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         w.Pending[$"\"{id}\""] = tcs;
         await w.SendAsync($$$"""{"jsonrpc":"2.0","id":"{{{id}}}","method":"initialize","params":{{{initializeParams}}}}""").ConfigureAwait(false);
-        Task done = await Task.WhenAny(tcs.Task, Task.Delay(InitTimeout)).ConfigureAwait(false);
-        if (done != tcs.Task)
+        JsonObject reply;
+        try
+        {
+            reply = await tcs.Task.WaitAsync(InitTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
         {
             throw new TimeoutException($"worker did not answer initialize within {InitTimeout.TotalSeconds:0} s");
         }
-        if (!tcs.Task.IsCompletedSuccessfully)
+        catch (Exception ex) when (ex is not TimeoutException)
         {
-            throw new InvalidOperationException("worker exited before answering initialize");
+            throw new InvalidOperationException("worker exited before answering initialize", ex);
         }
-        if (tcs.Task.Result["result"] is null)
+        if (reply["result"] is null)
         {
-            throw new InvalidOperationException($"worker rejected initialize: {tcs.Task.Result["error"]?.ToJsonString()}");
+            throw new InvalidOperationException($"worker rejected initialize: {reply["error"]?.ToJsonString()}");
         }
         if (clientInitialized)
         {
