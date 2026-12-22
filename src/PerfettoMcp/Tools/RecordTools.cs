@@ -47,7 +47,8 @@ internal sealed partial class RecordTraceTool : TraceToolBase
         operations in it with `log -t <tag> <op>` for android_jank_frames segment_by_log_tag. `repeat`=N records N runs
         (`<name>_r1` ...; `repeat_gap_s` apart) and loads them all; compare them with compare_traces traces_a / traces_b.
         Progress is reported every second. Device-side files are removed after a successful pull. Uses `adb` from PATH
-        (or PERFETTO_MCP_ADB); tries `adb root` (userdebug) but works without it for most data sources.
+        (or PERFETTO_MCP_ADB); does not call `adb root` by default (pass `root`=true to restart adbd as root on
+        userdebug builds).
         On user builds the android.log data source gets nothing (SELinux denies traced_probes the logdr socket), so by
         default (`logcat`=auto) `adb logcat` runs on the host during the recording and is merged with the trace into
         <trace>+logcat.zip, which is what gets loaded: log-based analyses keep working.
@@ -66,6 +67,7 @@ internal sealed partial class RecordTraceTool : TraceToolBase
             .Num("drive_delay_s", "Seconds between the trace start and the driver start (default 2).")
             .Int("repeat", "Record this many runs back to back (default 1, max 20).")
             .Num("repeat_gap_s", "Pause between runs in seconds (default 3).")
+            .Bool("root", "Run `adb root` before recording (default false; restarts adbd on userdebug builds).")
             .Enum("logcat", "Capture `adb logcat` alongside and merge it: auto (user builds whose config asks for android.log), "
                 + "on, off. Default auto.", "auto", "on", "off"));
 
@@ -102,7 +104,10 @@ internal sealed partial class RecordTraceTool : TraceToolBase
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "perfetto-traces");
         Directory.CreateDirectory(outDir);
 
-        await DeviceSteps.RootAsync(adb, serial, ct).ConfigureAwait(false);
+        if (Args.OptionalBool(args, "root", false))
+        {
+            await DeviceSteps.RootAsync(adb, serial, ct).ConfigureAwait(false);
+        }
         string logcatMode = Args.OptionalString(args, "logcat") ?? "auto";
         bool hostLogcat = logcatMode == "on" || (logcatMode == "auto" && config.Contains("\"android.log\"", StringComparison.Ordinal)
             && (await adb.ShellAsync(serial, "getprop ro.build.type", ShortCmd, ct).ConfigureAwait(false)).Stdout.Trim() == "user");

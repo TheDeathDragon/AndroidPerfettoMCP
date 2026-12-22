@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-22
+
+- `record_trace`: do not run `adb root` by default (avoids restarting `adbd` and disrupting existing adb state); add
+  optional `root` parameter (default `false`) for callers that need root privileges on userdebug builds.
+
 ## [0.9.1] - 2026-11-03
 
 - Skill: playbooks for SurfaceFlinger-side jank (GPU composition vs the HWC's view), boot critical path and boot A/B,
